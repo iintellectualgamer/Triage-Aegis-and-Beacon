@@ -1,11 +1,76 @@
 local _, addon = ...
 local Spell = addon.Spell
-
+local isSecret = issecretvalue or function() return false end
 
 local slots = addon.healSlots
 local clicks = addon.healClicks
-local roleLabels = { TANK = "Tank", HEALER = "Healer", DAMAGER = "DPS", NONE = "Unassigned" }
+local roleLabels = { TANK = "Tank", HEALER = "Healer", DAMAGER = "DPS" }
+local roleColors = {
+    TANK = { 0.56, 0.85, 1.00, 1 },
+    HEALER = { 0.48, 1.00, 0.70, 1 },
+    DAMAGER = { 1.00, 0.70, 0.54, 1 },
+}
+local roleTexture = "Interface\\LFGFrame\\UI-LFG-ICON-PORTRAITROLES"
+local roleCoords = {
+    TANK = { 0, 19 / 64, 22 / 64, 41 / 64 },
+    HEALER = { 20 / 64, 39 / 64, 1 / 64, 20 / 64 },
+    DAMAGER = { 20 / 64, 39 / 64, 22 / 64, 41 / 64 },
+}
+local enumRoles = {}
+if Enum and Enum.LFGRole then
+    if Enum.LFGRole.Tank ~= nil then enumRoles[Enum.LFGRole.Tank] = "TANK" end
+    if Enum.LFGRole.Healer ~= nil then enumRoles[Enum.LFGRole.Healer] = "HEALER" end
+    if Enum.LFGRole.Damage ~= nil then enumRoles[Enum.LFGRole.Damage] = "DAMAGER" end
+end
+
+local function NormalizeRole(role)
+    if isSecret(role) or role == nil then return nil end
+    if roleLabels[role] then return role end
+    if type(role) == "number" then return enumRoles[role] end
+end
+
+local function PlayerSpecRole()
+    local getSpec = (C_SpecializationInfo and C_SpecializationInfo.GetSpecialization) or GetSpecialization
+    local getRole = (C_SpecializationInfo and C_SpecializationInfo.GetSpecializationRole) or GetSpecializationRole
+    if not (getSpec and getRole) then return nil end
+    local spec = getSpec()
+    if isSecret(spec) or type(spec) ~= "number" or spec <= 0 then return nil end
+    return NormalizeRole(getRole(spec))
+end
+
+local function ResolveUnitRole(unit)
+    if not unit then return nil end
+    local exists = UnitExists(unit)
+    if isSecret(exists) or not exists then return nil end
+    if UnitGroupRolesAssigned then
+        local ok, raw = pcall(UnitGroupRolesAssigned, unit)
+        if ok then
+            local role = NormalizeRole(raw)
+            if role then return role end
+        end
+    end
+    if GetPartyAssignment then
+        local ok, isMainTank = pcall(GetPartyAssignment, "MAINTANK", unit)
+        if ok and not isSecret(isMainTank) and isMainTank then return "TANK" end
+    end
+    local raidIndex = tonumber(unit:match("^raid(%d+)$"))
+    if raidIndex and GetRaidRosterInfo then
+        local ok, _, _, _, _, _, _, _, _, _, raidRole, _, combatRole = pcall(GetRaidRosterInfo, raidIndex)
+        if ok then
+            local role = NormalizeRole(combatRole)
+            if role then return role end
+            if not isSecret(raidRole) and raidRole == "MAINTANK" then return "TANK" end
+        end
+    end
+    local isSelf = unit == "player" or (UnitIsUnit and UnitIsUnit(unit, "player"))
+    if not isSecret(isSelf) and isSelf then
+        return PlayerSpecRole()
+    end
+    return nil
+end
+
 local rows, keys, trays, clickKeys = {}, {}, {}, {}
+local raidSelfRow
 local shortcutOwner, changingShortcuts
 local shortcutButtons, shortcutLabels, shortcutOverrides = {}, {}, {}
 local refreshTrayLabels
@@ -16,7 +81,6 @@ local pendingBindingNote = "New bindings take effect after combat."
 local pendingBindingMessages = {}
 local rowStart = 125
 local partyTank, raidSelf, raidTank, pendingPriority
-local isSecret = issecretvalue or function() return false end
 local healingEvents, cleanseEnabled, cleanseQueued
 local cleanseRows = {}
 local healthRows, healthQueued = {}, false
@@ -35,7 +99,8 @@ if UnitHealthPercent and C_CurveUtil and C_CurveUtil.CreateColorCurve
     criticalCurve:AddPoint(0.001, CreateColor(1, 1, 1, 1))
     criticalCurve:AddPoint(criticalHealth, CreateColor(1, 1, 1, 0))
 end
-local raidLabelWidth, raidGap, raidRowHeight = 50, 4, 35
+local raidLabelWidth, raidGap, raidRowHeight = 50, 4, 39
+local raidSelfHeight, raidSelfGap = 30, 4
 local raidCellWidth = (addon.raidWidth - 2 * addon.inset - raidLabelWidth
     - (addon.raidGroupSize - 1) * raidGap) / addon.raidGroupSize
 local partyHintText = "Use Settings to configure spell icons and health-bar clicks."
@@ -184,7 +249,7 @@ local function ArrangeRaid()
     if not raidSection then return end
     local groups, occupied, layout, assigned, uncertain = {}, {}, {}, {}, {}
     for group = 1, addon.raidGroupLimit do groups[group] = {} end
-    if IsInRaid() then
+    if addon.InAnyRaid() then
         addon.ForEachRaidMember(function(unit, index)
             occupied[unit] = true
             local _, _, group = GetRaidRosterInfo(index)
@@ -225,26 +290,32 @@ local function ArrangeRaid()
         local unit = "raid" .. index
         if not assigned[unit] then PlaceUnassigned(unit) end
     end
+    if raidSelfRow and raidSelfRow.raidStart ~= rowStart then
+        raidSelfRow:ClearAllPoints()
+        raidSelfRow:SetPoint("TOPLEFT", raidSection, "TOPLEFT", addon.inset, -rowStart)
+        raidSelfRow.raidStart = rowStart
+    end
+    local gridStart = rowStart + (raidSelfRow and (raidSelfHeight + raidSelfGap) or 0)
     for index, unit in ipairs(layout) do
         local row = rows[unit]
-        if row.raidSlot ~= index or row.raidStart ~= rowStart then
+        if row.raidSlot ~= index or row.raidStart ~= gridStart then
             local column = (index - 1) % addon.raidGroupSize
             local line = math.floor((index - 1) / addon.raidGroupSize)
             row:ClearAllPoints()
             row:SetPoint("TOPLEFT", raidSection, "TOPLEFT",
-                addon.inset + raidLabelWidth + column * (raidCellWidth + raidGap), -rowStart - line * raidRowHeight)
-            row.raidSlot, row.raidStart = index, rowStart
+                addon.inset + raidLabelWidth + column * (raidCellWidth + raidGap), -gridStart - line * raidRowHeight)
+            row.raidSlot, row.raidStart = index, gridStart
         end
     end
     for group, label in ipairs(raidLabels) do
         label:SetText(uncertain[group] and ("G" .. group .. " / ?") or ("Group " .. group))
-        if label.raidStart ~= rowStart then
+        if label.raidStart ~= gridStart then
             label:ClearAllPoints()
-            label:SetPoint("TOPLEFT", raidSection, "TOPLEFT", addon.inset, -rowStart - (group - 1) * raidRowHeight - 8)
-            label.raidStart = rowStart
+            label:SetPoint("TOPLEFT", raidSection, "TOPLEFT", addon.inset, -gridStart - (group - 1) * raidRowHeight - 8)
+            label.raidStart = gridStart
         end
     end
-    local bottom = rowStart + addon.raidGroupLimit * raidRowHeight
+    local bottom = gridStart + addon.raidGroupLimit * raidRowHeight
     local height = bottom + 26 + addon.LegacyResourceHeight()
     if raidSection:GetHeight() ~= height then
         raidHint:ClearAllPoints()
@@ -256,25 +327,23 @@ end
 local function ReadPriority()
     local appearance = addon.db.appearance
     local tank, selfUnit
-    if IsInRaid() then
+    if addon.InAnyRaid() then
         if not (appearance.pinSelf or appearance.pinTank) then return end
         addon.ForEachRaidMember(function(unit)
             local same = UnitIsUnit and UnitIsUnit(unit, "player")
             if appearance.pinSelf and not isSecret(same) and same then
                 selfUnit = unit
-            elseif appearance.pinTank and not tank and UnitGroupRolesAssigned then
-                local role = UnitGroupRolesAssigned(unit)
-                if not isSecret(role) and role == "TANK" then tank = unit end
+            elseif appearance.pinTank and not tank then
+                if ResolveUnitRole(unit) == "TANK" then tank = unit end
             end
         end)
         return nil, selfUnit, tank
     end
-    if appearance.pinTank and IsInGroup() and UnitGroupRolesAssigned then
+    if appearance.pinTank and IsInGroup() then
         local count = GetNumSubgroupMembers and GetNumSubgroupMembers() or 4
         for index = 1, math.min(count, 4) do
             local unit = "party" .. index
-            local role = UnitGroupRolesAssigned(unit)
-            if not isSecret(role) and role == "TANK" then return unit end
+            if ResolveUnitRole(unit) == "TANK" then return unit end
         end
     end
 end
@@ -388,12 +457,14 @@ local function ApplyTargetCasts(wanted)
     for attribute in pairs(targetCasts) do
         if not wanted[attribute] then
             for _, row in pairs(rows) do row:SetAttribute(attribute, nil) end
+            if raidSelfRow then raidSelfRow:SetAttribute(attribute, nil) end
         end
     end
     for attribute, cast in pairs(wanted) do
         local previous = targetCasts[attribute]
         if not previous or cast.name ~= previous.name or cast.life ~= previous.life then
             for unit, row in pairs(rows) do row:SetAttribute(attribute, TargetCastMacro(unit, cast)) end
+            if raidSelfRow then raidSelfRow:SetAttribute(attribute, TargetCastMacro("player", cast)) end
         end
     end
     targetCasts = wanted
@@ -440,7 +511,7 @@ end
 
 local function UpdateTileDetails(button)
     local key = addon.AssignedHealingKey(button.spell, button.click)
-    local shortKey = key and key:gsub("ALT%-", "A-"):gsub("CTRL%-", "C-"):gsub("SHIFT%-", "S-")
+    local shortKey = key and addon.FormatKeyLabel(key)
     local id = button.spellID
     if not button.emergency then
         button.hint:SetText(ShortGesture(button.click) or (key and "Keyboard" or "Tile only"))
@@ -1448,10 +1519,12 @@ function addon.RefreshCleanseCues()
         for _, row in pairs(rows) do
             if row:IsVisible() then QueueCleanse(row) end
         end
+        if raidSelfRow and raidSelfRow:IsVisible() then QueueCleanse(raidSelfRow) end
     else
         healingEvents:UnregisterEvent("UNIT_AURA")
         wipe(cleanseRows)
         for _, row in pairs(rows) do row.cleanse:SetAlpha(0) end
+        if raidSelfRow then raidSelfRow.cleanse:SetAlpha(0) end
     end
 end
 
@@ -1469,19 +1542,81 @@ local function RefreshRow(row)
     RefreshUnitCondition(row)
     addon.RefreshThreatCue(row)
     row.unitLabel:SetText((UnitName(row.unit)))
-    if row.raidNotify and UnitIsUnit then
+    local isOwnUnit = row.unit == "player"
+    if not isOwnUnit and UnitIsUnit then
         local same = UnitIsUnit(row.unit, "player")
-        row.raidNotify:SetShown(isSecret(same) or not same)
+        if not isSecret(same) and same then isOwnUnit = true end
+    end
+    if row.raidNotify then
+        row.raidNotify:SetShown(not isOwnUnit)
+        if row.selfAccent then row.selfAccent:SetShown(isOwnUnit) end
+        if isOwnUnit then
+            row.unitLabel:SetTextColor(unpack(addon.color.accent))
+        else
+            row.unitLabel:SetTextColor(1, 1, 1, 1)
+        end
+    elseif row.isRaidSelf then
+        row.unitLabel:SetTextColor(unpack(addon.color.accent))
     end
     local nameWidth = row.normalNameWidth
     if row.privateAuraID then nameWidth = row.raidNotify and nameWidth - 12 or math.min(nameWidth, 125) end
-    if row.roleLabel then
-        local showRole = addon.db.appearance.groupRoles and IsInGroup()
-        row.roleLabel:SetShown(showRole)
-        if showRole then nameWidth = 84 end
-        if showRole then
-            local role = UnitGroupRolesAssigned and UnitGroupRolesAssigned(row.unit)
-            row.roleLabel:SetText((not isSecret(role) and roleLabels[role]) or roleLabels.NONE)
+    if row.roleIcon and row.roleLabel then
+        local allowRole = addon.db.appearance.groupRoles and (IsInGroup() or row.unit == "player")
+        local role = allowRole and ResolveUnitRole(row.unit) or nil
+        local coords = role and roleCoords[role]
+        if coords then
+            row.roleIcon:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
+            row.roleIcon:Show()
+            row.roleLabel:SetText(roleLabels[role])
+            local rc = roleColors[role]
+            if rc then row.roleLabel:SetTextColor(rc[1], rc[2], rc[3], rc[4]) end
+            row.roleLabel:Show()
+            if row.rolePill then row.rolePill:Show() end
+            if row.raidNotify then
+                local nameY = (row.roleTopOffset or -5) - 10
+                if row.nameAnchorState ~= "raidRole" then
+                    row.unitLabel:ClearAllPoints()
+                    row.unitLabel:SetPoint("TOPLEFT", row.health, "TOPLEFT", 4, nameY)
+                    row.nameAnchorState = "raidRole"
+                end
+                nameWidth = row.privateAuraID and (raidCellWidth - 24) or (raidCellWidth - 8)
+            else
+                local compact = addon.db.appearance.density == "compact" or row.isRaidSelf
+                local roleY = compact and -2 or -3
+                local nameY = compact and -14 or -16
+                local anchorKey = compact and "partyRoleC" or "partyRoleF"
+                if row.nameAnchorState ~= anchorKey then
+                    row.roleIcon:ClearAllPoints()
+                    row.roleIcon:SetPoint("TOPLEFT", row.health, "TOPLEFT", 62, roleY)
+                    row.roleLabel:ClearAllPoints()
+                    row.roleLabel:SetPoint("TOPLEFT", row.health, "TOPLEFT", 75, roleY)
+                    if row.rolePill then
+                        row.rolePill:ClearAllPoints()
+                        row.rolePill:SetPoint("TOPLEFT", row.health, "TOPLEFT", 60, roleY + 1)
+                    end
+                    row.unitLabel:ClearAllPoints()
+                    row.unitLabel:SetPoint("TOPLEFT", row.health, "TOPLEFT", 61, nameY)
+                    row.nameAnchorState = anchorKey
+                end
+            end
+        else
+            row.roleIcon:Hide()
+            row.roleLabel:Hide()
+            if row.rolePill then row.rolePill:Hide() end
+            if row.raidNotify then
+                if row.nameAnchorState ~= "raidPlain" then
+                    row.unitLabel:ClearAllPoints()
+                    row.unitLabel:SetPoint("TOPLEFT", row.health, "TOPLEFT", 5, row.roleTopOffset or -5)
+                    row.nameAnchorState = "raidPlain"
+                end
+                nameWidth = row.privateAuraID and (raidCellWidth - 38) or (raidCellWidth - 26)
+            else
+                if row.nameAnchorState ~= "partyPlain" then
+                    row.unitLabel:ClearAllPoints()
+                    row.unitLabel:SetPoint("LEFT", row.health, "LEFT", 61, 0)
+                    row.nameAnchorState = "partyPlain"
+                end
+            end
         end
     end
     if row.nameWidth ~= nameWidth then
@@ -1519,27 +1654,60 @@ local function MakeRow(panel, unit, label, width, raid)
     local name = addon.Label(health, "", raid and "GameFontHighlightSmall" or "GameFontHighlight", 0, 0)
     name:ClearAllPoints()
     if raid then
-        name:SetPoint("TOPLEFT", health, "TOPLEFT", 5, addon.HasHealthCues() and -8 or -4)
+        row.roleTopOffset = addon.HasHealthCues() and -5 or -2
+        name:SetPoint("TOPLEFT", health, "TOPLEFT", 5, row.roleTopOffset)
+        local selfAccent = health:CreateTexture(nil, "OVERLAY", nil, 2)
+        selfAccent:SetPoint("TOPLEFT", health, "TOPLEFT", 0, 0)
+        selfAccent:SetPoint("BOTTOMLEFT", health, "BOTTOMLEFT", 0, 0)
+        selfAccent:SetWidth(2)
+        selfAccent:SetColorTexture(unpack(addon.color.accent))
+        selfAccent:Hide()
+        row.selfAccent = selfAccent
     else
-        local tag = addon.Label(health, label, nil, 0, 0, addon.color.text)
+        local tag = addon.Label(health, label, nil, 0, 0, unit == "player" and addon.color.accent or addon.color.text)
         tag:ClearAllPoints()
         tag:SetPoint("LEFT", health, "LEFT", 8, 0)
         name:SetPoint("LEFT", health, "LEFT", 61, 0)
     end
-    row.normalNameWidth = raid and width - 32 or (party and 130 or 248)
+    row.normalNameWidth = raid and (width - 24) or (party and 130 or (width - 170))
     name:SetWidth(row.normalNameWidth)
     name:SetWordWrap(false)
     name:SetJustifyH("LEFT")
+    name:SetShadowColor(0, 0, 0, 1)
+    name:SetShadowOffset(1, -1)
     row.unitLabel = name
-    if unit == "player" or party then
+    if unit ~= "pet" then
+        local rolePill = health:CreateTexture(nil, "ARTWORK")
+        rolePill:SetColorTexture(0.03, 0.06, 0.08, 0.65)
+        rolePill:Hide()
+        row.rolePill = rolePill
+        local roleIcon = health:CreateTexture(nil, "OVERLAY")
+        roleIcon:SetTexture(roleTexture)
+        roleIcon:Hide()
+        row.roleIcon = roleIcon
         local role = addon.Label(health, "", "GameFontHighlightSmall", 0, 0, addon.color.text)
         role:ClearAllPoints()
-        role:SetPoint("LEFT", health, "LEFT", 147, 0)
-        role:SetWidth(45)
         role:SetWordWrap(false)
         role:SetJustifyH("LEFT")
+        role:SetShadowColor(0, 0, 0, 1)
+        role:SetShadowOffset(1, -1)
         role:Hide()
         row.roleLabel = role
+        if raid then
+            rolePill:SetPoint("TOPLEFT", health, "TOPLEFT", 2, row.roleTopOffset + 1)
+            rolePill:SetSize(width - 26, 11)
+            roleIcon:SetSize(10, 10)
+            roleIcon:SetPoint("TOPLEFT", health, "TOPLEFT", 3, row.roleTopOffset)
+            role:SetPoint("TOPLEFT", health, "TOPLEFT", 15, row.roleTopOffset)
+            role:SetWidth(width - 40)
+        else
+            rolePill:SetPoint("TOPLEFT", health, "TOPLEFT", 60, -2)
+            rolePill:SetSize(64, 12)
+            roleIcon:SetSize(11, 11)
+            roleIcon:SetPoint("TOPLEFT", health, "TOPLEFT", 62, -3)
+            role:SetPoint("TOPLEFT", health, "TOPLEFT", 75, -3)
+            role:SetWidth(52)
+        end
     end
     local percent = addon.Label(health, "", nil, 0, 0, addon.color.text)
     local amount = addon.Label(health, "", nil, 0, 0, addon.color.text)
@@ -1668,7 +1836,7 @@ local function BuildSpellTile(panel, iconKey, click, emergency)
             detail[#detail + 1] = "Active spell ID " .. info.spellID
         end
         if prefix then detail[#detail + 1] = "Health bar  " .. addon.HealthClickLabel(prefix, mouse) end
-        if key then detail[#detail + 1] = "Keyboard  " .. key end
+        if key then detail[#detail + 1] = "Keyboard  " .. (addon.FormatKeyLabel(key) or key) end
         if spell == addon.targetClick then
             detail[#detail + 1] = "Use this click on a health bar to select that unit."
         elseif emergency then
@@ -1718,16 +1886,17 @@ end
 
 function addon.RefreshHealingAppearance()
     if partyHint then
-        partyHint:SetText(IsInRaid() and "Your raid subgroup. Use Raid or Combined for all groups." or partyHintText)
+        partyHint:SetText(addon.InAnyRaid() and "Your raid subgroup. Use Raid or Combined for all groups." or partyHintText)
     end
     for _, row in pairs(rows) do RefreshRow(row) end
+    if raidSelfRow then RefreshRow(raidSelfRow) end
 end
 
 function addon.RefreshPartyAppearance()
     local appearance = addon.db.appearance
     local compact = appearance.density == "compact"
-    local height = compact and 22 or 27
-    local gap = compact and 3 or 5
+    local height = compact and 28 or 32
+    local gap = compact and 3 or 4
     for index, unit in ipairs(OrderedUnits("party", 4, "player", partyTank)) do
         local row = rows[unit]
         row:ClearAllPoints()
@@ -1784,8 +1953,28 @@ function addon.BuildHealing(panel)
     events:RegisterEvent("PLAYER_REGEN_DISABLED")
     events:RegisterEvent("PLAYER_REGEN_ENABLED")
     addon.TryRegisterEvent(events, "PLAYER_ROLES_ASSIGNED")
+    addon.TryRegisterEvent(events, "ROLE_CHANGED_INFORM")
+    addon.TryRegisterEvent(events, "LFG_ROLE_UPDATE")
+    addon.TryRegisterEvent(events, "INSTANCE_GROUP_SIZE_CHANGED")
+    addon.TryRegisterEvent(events, "RAID_ROSTER_UPDATE")
     addon.TryRegisterEvent(events, "MODIFIER_STATE_CHANGED")
-    local rosterRefreshQueued
+    local rosterRefreshQueued, delayedRoleRefresh
+    local function HandleRowEvent(row, event, unit)
+        if not row or not row:IsVisible() then return end
+        if event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" then
+            QueueHealth(row, event == "UNIT_MAXHEALTH")
+        elseif event == "UNIT_NAME_UPDATE" then
+            row.unitLabel:SetText((UnitName(unit)))
+        elseif event == "UNIT_AURA" then
+            QueueCleanse(row)
+        elseif event == "UNIT_CONNECTION" or event == "UNIT_FLAGS" then
+            RefreshUnitCondition(row)
+        elseif event == "UNIT_THREAT_SITUATION_UPDATE" then
+            addon.RefreshThreatCue(row)
+        else
+            addon.QueueRowHealthCue(row, event)
+        end
+    end
     events:SetScript("OnEvent", function(_, event, unit)
         if event == "MODIFIER_STATE_CHANGED" then
             RefreshHoveredClickTooltip()
@@ -1793,7 +1982,10 @@ function addon.BuildHealing(panel)
             addon.ClearHealingTooltip()
         elseif event == "PLAYER_REGEN_ENABLED" then
             if pendingPriority then addon.RefreshHealingPriorities() end
-        elseif event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_ROLES_ASSIGNED" then
+        elseif event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ENTERING_WORLD"
+            or event == "PLAYER_ROLES_ASSIGNED" or event == "ROLE_CHANGED_INFORM"
+            or event == "LFG_ROLE_UPDATE" or event == "INSTANCE_GROUP_SIZE_CHANGED"
+            or event == "RAID_ROSTER_UPDATE" then
             if not rosterRefreshQueued then
                 rosterRefreshQueued = true
                 C_Timer.After(0, function()
@@ -1802,25 +1994,21 @@ function addon.BuildHealing(panel)
                     addon.RefreshHealingAppearance()
                 end)
             end
+            if not delayedRoleRefresh and (event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ENTERING_WORLD") then
+                delayedRoleRefresh = true
+                C_Timer.After(1.2, function()
+                    delayedRoleRefresh = nil
+                    addon.RefreshHealingAppearance()
+                end)
+            end
         elseif issecretvalue and issecretvalue(unit) then
             return
         elseif event == "UNIT_PET" and unit == "player" then
             RefreshRow(rows.pet)
         else
-            local row = rows[unit]
-            if not row or not row:IsVisible() then return end
-            if event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" then
-                QueueHealth(row, event == "UNIT_MAXHEALTH")
-            elseif event == "UNIT_NAME_UPDATE" then
-                row.unitLabel:SetText((UnitName(unit)))
-            elseif event == "UNIT_AURA" then
-                QueueCleanse(row)
-            elseif event == "UNIT_CONNECTION" or event == "UNIT_FLAGS" then
-                RefreshUnitCondition(row)
-            elseif event == "UNIT_THREAT_SITUATION_UPDATE" then
-                addon.RefreshThreatCue(row)
-            else
-                addon.QueueRowHealthCue(row, event)
+            HandleRowEvent(rows[unit], event, unit)
+            if unit == "player" and raidSelfRow then
+                HandleRowEvent(raidSelfRow, event, unit)
             end
         end
     end)
@@ -1866,6 +2054,7 @@ function addon.BuildHealing(panel)
                 local wasPending = pendingBindings
                 addon.RefreshProfiles()
                 ApplyBindings()
+                addon.RefreshHealingAppearance()
                 if syncSpellFields and options:IsVisible() then syncSpellFields({}) end
                 if addon.RefreshSpellIconSettings then addon.RefreshSpellIconSettings(true) end
                 addon.RefreshAbilityPicker()
@@ -1884,13 +2073,17 @@ function addon.BuildRaid(panel)
     InheritClickBindings(panel)
     BuildSpellControls(panel, "Raid healing", addon.raidWidth - 2 * addon.inset)
 
+    raidSelfRow = MakeRow(panel, "player", "Self", addon.raidWidth - 2 * addon.inset, false)
+    raidSelfRow.isRaidSelf = true
+    raidSelfRow:SetHeight(raidSelfHeight)
+
     for group = 1, addon.raidGroupLimit do
         raidLabels[group] = addon.Label(panel, "", "GameFontHighlightSmall", addon.inset, 0, addon.color.accent)
     end
     for index = 1, addon.raidMemberLimit do
         local unit = "raid" .. index
         local row = MakeRow(panel, unit, "Raid member " .. index, raidCellWidth, true)
-        row:SetHeight(31)
+        row:SetHeight(36)
         rows[unit] = row
     end
     raidHint = addon.Label(panel, "Use the same clicks on party and raid bars. See All heals for every assignment.", nil,

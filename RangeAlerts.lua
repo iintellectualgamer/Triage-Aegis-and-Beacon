@@ -3,6 +3,10 @@ local Spell = addon.Spell
 
 local methods = { "party", "whisper", "minimap" }
 local methodDelay = { party = 30, whisper = 15, minimap = 30 }
+local manualChatCooldown = 2
+local manualPingCooldown = 3
+local combatMacroName = "TriageAlert"
+local combatMacroIcon = 236247
 local defaultMessage = "Please come closer to the healer"
 local legacyDefaultMessage = defaultMessage .. "."
 
@@ -16,7 +20,7 @@ end
 local switches = {
     { key = "automaticAlerts", default = false, x = 0, y = -19, label = "Enable automatic alerts" },
     { key = "autoChat", default = true, x = 0, y = -39, label = "Send chat announcements" },
-    { key = "manualChat", default = false, x = 226, y = -19, label = "Announce on manual click" },
+    { key = "manualChat", default = true, x = 226, y = -19, label = "Announce on manual click" },
     { key = "autoPing", default = false, x = 0, y = -19, label = "Send native minimap ping", behavior = true },
     { key = "sustained", default = false, x = 0, y = -41, label = "Repeat while out of range", behavior = true },
     { key = "manualPing", default = false, x = 226, y = -19, label = "Add native minimap ping", behavior = true },
@@ -43,7 +47,10 @@ local routeByKey = {}
 for _, route in ipairs(routes) do routeByKey[route.key] = route end
 local channelOrder = { "auto", "instance", "raid", "party", "whisper", "say", "bg" }
 local config, options
-local indicators, roster, methodReadyAt = {}, {}, {}
+local indicators, roster, methodReadyAt, manualReadyAt = {}, {}, {}, {}
+local manualButtons = {}
+local manualPingReadyAt = 0
+local combatMacroReady, combatMacroSlash, pendingCombatMacro = false, nil, false
 local orderedUnits, firstUnit, totals = {}, 1
 local rangeEvents, rosterQueued
 local passiveRange = false
@@ -65,21 +72,34 @@ local function InMatchmadeGroup()
     return LE_PARTY_CATEGORY_INSTANCE and IsInGroup(LE_PARTY_CATEGORY_INSTANCE)
 end
 
-local function AvailableRoute(key)
+local function AvailableRoute(key, automatic)
     local inInstance = InMatchmadeGroup()
     if key == "auto" then
         if inInstance then return routeByKey.instance end
-        if IsInRaid() then return routeByKey.raid end
+        if addon.InAnyRaid() then return routeByKey.raid end
         if IsInGroup() then return routeByKey.party end
     elseif key == "instance" then
         if inInstance then return routeByKey.instance end
+        if not automatic then
+            if addon.InAnyRaid() then return routeByKey.raid end
+            if IsInGroup() then return routeByKey.party end
+        end
     elseif key == "bg" then
-        if inInstance and IsInInstance then
-            local _, kind = IsInInstance()
-            if not isSecret(kind) and kind == "pvp" then return routeByKey.bg end
+        if inInstance then
+            if not automatic then return routeByKey.bg end
+            if IsInInstance then
+                local _, kind = IsInInstance()
+                if isSecret(kind) or kind == "pvp" then return routeByKey.bg end
+            else
+                return routeByKey.bg
+            end
         end
     elseif key == "party" or key == "raid" then
-        if not inInstance and IsInGroup() and (not not IsInRaid()) == (key == "raid") then return routeByKey[key] end
+        if inInstance then return routeByKey.instance end
+        if IsInGroup() then
+            if (not not addon.InAnyRaid()) == (key == "raid") then return routeByKey[key] end
+            if not automatic then return addon.InAnyRaid() and routeByKey.raid or routeByKey.party end
+        end
     elseif key == "warning" then
         if IsInGroup() then return routeByKey.warning end
     elseif key == "guild" or key == "officer" then
@@ -91,7 +111,7 @@ end
 
 local function AutomaticChatRoute()
     if not addon.db.quietGroup and config.automaticAlerts and config.autoChat then
-        return AvailableRoute(config.autoRoute)
+        return AvailableRoute(config.autoRoute, true)
     end
 end
 
@@ -175,9 +195,11 @@ local function Eligible(unit)
     local exists = UnitExists(unit)
     if isSecret(exists) or not exists then return false end
     local connected, dead = UnitIsConnected(unit), UnitIsDeadOrGhost(unit)
-    if isSecret(connected) or isSecret(dead) or not connected or dead then return false end
+    if not isSecret(connected) and connected == false then return false end
+    if not isSecret(dead) and dead == true then return false end
     local same = isRaid and UnitIsUnit and UnitIsUnit(unit, "player")
-    return not isSecret(same) and not same
+    if not isSecret(same) and same == true then return false end
+    return true
 end
 
 local function Recipient(unit)
@@ -239,17 +261,91 @@ local function MessageWithNames(list, limit)
     return #message <= limit and message or fallback
 end
 
-local function RequestChat(route, recipient, names, automatic)
+local function ApplyCombatMacroToButton(btn)
+    if not btn or InCombatLockdown() then return end
+    if config and config.manualChat and combatMacroReady then
+        btn:SetAttribute("type1", "macro")
+        btn:SetAttribute("macro1", combatMacroName)
+    else
+        btn:SetAttribute("type1", nil)
+        btn:SetAttribute("macro1", nil)
+    end
+end
+
+local function SyncCombatAlertMacro()
+    if not config then return end
+    if InCombatLockdown() then
+        pendingCombatMacro = true
+        return
+    end
+    pendingCombatMacro = false
+    combatMacroReady = false
+    combatMacroSlash = nil
+    if config.manualChat and GetMacroIndexByName and CreateMacro and EditMacro then
+        local route = AvailableRoute(config.manualRoute, false)
+        if route and route.key == "whisper" then
+            route = AvailableRoute("auto", false)
+        end
+        local slash
+        if route then
+            if route.key == "numbered" then
+                local ch = FindJoinedChannel(config.manualChannel)
+                if ch then slash = "/" .. ch end
+            else
+                slash = route.slash
+            end
+        end
+        if slash then
+            local text = addon.chatPrefix .. (config.message or defaultMessage)
+            local body = slash .. " " .. text
+            if #body > 255 then body = body:sub(1, 255) end
+            local index = GetMacroIndexByName(combatMacroName)
+            if index and index > 0 then
+                local _, _, existingBody = GetMacroInfo(index)
+                if existingBody ~= body then
+                    pcall(EditMacro, index, combatMacroName, combatMacroIcon, body)
+                end
+                combatMacroReady = true
+                combatMacroSlash = slash
+            elseif GetNumMacros then
+                local numGlobal, numChar = GetNumMacros()
+                local ok, created
+                if numChar < (MAX_CHARACTER_MACROS or 18) then
+                    ok, created = pcall(CreateMacro, combatMacroName, combatMacroIcon, body, true)
+                elseif numGlobal < (MAX_ACCOUNT_MACROS or 120) then
+                    ok, created = pcall(CreateMacro, combatMacroName, combatMacroIcon, body, false)
+                end
+                if ok and created and created > 0 then
+                    combatMacroReady = true
+                    combatMacroSlash = slash
+                end
+            end
+        end
+    end
+    for _, btn in ipairs(manualButtons) do
+        ApplyCombatMacroToButton(btn)
+    end
+end
+
+local function RequestChat(route, recipient, names, automatic, unitKey)
     if not route then return false, "The selected chat channel is unavailable here." end
     local kind = route.key == "whisper" and "whisper" or "party"
     local now = GetTime()
     local groupNotice = automatic and kind == "party" and not route.autoDraft
-    if groupNotice and addon.AutomaticGroupNoticeDelay() > 0 then return false, "Group chat is on cooldown." end
-    if now < (methodReadyAt[kind] or 0) then return false, "Chat is on cooldown." end
+    local manualKey = not automatic and ((unitKey or "general") .. ":" .. route.key) or nil
+    if automatic then
+        if groupNotice and addon.AutomaticGroupNoticeDelay() > 0 then return false, "Group chat is on cooldown." end
+        if now < (methodReadyAt[kind] or 0) then return false, "Chat is on cooldown." end
+    elseif now < (manualReadyAt[manualKey] or 0) then
+        return false, "Wait a moment before repeating this alert."
+    end
     local target, slash = nil, route.slash
     if route.key == "whisper" then
         target = recipient
-        if not target then return false, "Select a friendly player or set a whisper recipient." end
+        if not target then
+            return false, unitKey and "Player name is protected in combat. Left-click ! or Notify to alert group."
+                or "Select a friendly player or set a whisper recipient."
+        end
         slash = slash .. " " .. target
     elseif route.key == "numbered" then
         local channel = FindJoinedChannel(config.manualChannel)
@@ -261,36 +357,57 @@ local function RequestChat(route, recipient, names, automatic)
     if automatic and route.autoDraft then
         SetDraft(slash .. " " .. MessageWithNames(names, math.min(240, 254 - #slash)))
         methodReadyAt[kind] = now + methodDelay[kind]
-        return true, "Say draft ready. Copy it in Range alerts."
+        return true, "Say draft ready. Copy it in Alert settings."
+    end
+    if ChatLocked() then
+        if not automatic then
+            SetDraft(slash .. " " .. MessageWithNames(names, math.min(240, 254 - #slash)))
+            return false, "Boss chat lockdown: left-click ! / Notify / Map+chat to send in combat."
+        end
+        methodReadyAt[kind] = now + methodDelay[kind]
+        return false, route.label .. " paused during boss lockdown"
     end
     local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
-    if send and not addon.ChatIsOpen() and not ChatLocked() then
-        methodReadyAt[kind] = now + methodDelay[kind]
+    if send and not addon.ChatIsOpen() then
         local ok, result = pcall(send, message, route.channel, nil, target)
         if ok and not isSecret(result) and result ~= false then
-            if groupNotice then addon.RecordAutomaticGroupNotice() end
-            return true, route.label .. " requested"
+            if automatic then
+                methodReadyAt[kind] = now + methodDelay[kind]
+                if groupNotice then addon.RecordAutomaticGroupNotice() end
+            else
+                manualReadyAt[manualKey] = now + manualChatCooldown
+            end
+            return true, route.label .. " sent"
         end
     end
     if not automatic then
         SetDraft(slash .. " " .. MessageWithNames(names, math.min(240, 254 - #slash)))
-        return false, "Chat unavailable. Copy the draft in Range alerts."
+        return false, "WoW blocked chat here. Copy the draft in Alert settings."
     end
     methodReadyAt[kind] = now + methodDelay[kind]
     return false, route.label .. " unavailable for addon chat"
 end
 
-local function RequestPing()
+local function RequestPing(automatic)
     local now = GetTime()
-    if now < (methodReadyAt.minimap or 0) then return false, "Minimap ping is on cooldown." end
+    if automatic then
+        if now < (methodReadyAt.minimap or 0) then return false, "Minimap ping is on cooldown." end
+    elseif now < manualPingReadyAt then
+        return false, "Minimap ping is on cooldown."
+    end
     if addon.ChatIsOpen() then return false, "Minimap ping paused while typing." end
-    methodReadyAt.minimap = now + methodDelay.minimap
     local targeting = SpellIsTargeting()
     if isSecret(targeting) or targeting then return false, "Minimap ping paused while targeting." end
-    if not ChatLocked() and Minimap and Minimap.PingLocation and Minimap:IsVisible() then
+    if ChatLocked() then return false, "Minimap ping paused during boss lockdown." end
+    if Minimap and Minimap.PingLocation and Minimap:IsVisible() then
         local ok, result = pcall(Minimap.PingLocation, Minimap, 0, 0)
-        if ok and not isSecret(result) and result ~= false then return true, "Minimap ping requested" end
+        if ok and not isSecret(result) and result ~= false then
+            if automatic then methodReadyAt.minimap = now + methodDelay.minimap
+            else manualPingReadyAt = now + manualPingCooldown end
+            return true, "Minimap ping requested"
+        end
     end
+    if automatic then methodReadyAt.minimap = now + methodDelay.minimap end
     return false, "WoW did not accept the minimap ping."
 end
 
@@ -310,13 +427,13 @@ local function ManualAlert(unit, override)
     if not override then
         if addon.FlashMinimapSignal() then tinsert(results, "Local minimap mark shown") end
         if config.manualPing then
-            local sent, reason = RequestPing()
+            local sent, reason = RequestPing(false)
             if sent then MarkAlert(member, "minimap", GetTime()) end
             tinsert(results, reason)
         end
     end
     if override or config.manualChat then
-        local route = AvailableRoute(override or config.manualRoute)
+        local route = AvailableRoute(override or config.manualRoute, false)
         local name = unit and Recipient(unit)
         local recipient, names
         if route and route.key == "whisper" then
@@ -328,7 +445,7 @@ local function ManualAlert(unit, override)
         elseif name then
             names = { name }
         end
-        local sent, reason = RequestChat(route, recipient, names, false)
+        local sent, reason = RequestChat(route, recipient, names, false, unit)
         if sent then MarkAlert(member, route.key == "whisper" and "whisper" or "party", GetTime()) end
         tinsert(results, 1, reason)
     end
@@ -342,8 +459,12 @@ local function NoticeMenu(owner, unit)
     end
     local identity = MemberIdentity(unit)
     local function SendTo(key)
-        if identity and identity == MemberIdentity(unit) then ManualAlert(unit, key)
-        else SetOutcome("The group member changed. Choose their current bar.") end
+        local current = MemberIdentity(unit)
+        if identity and current and identity ~= current then
+            SetOutcome("The group member changed. Choose their current bar.")
+        else
+            ManualAlert(unit, key)
+        end
     end
     MenuUtil.CreateContextMenu(owner, function(_, root)
         root:CreateTitle("Ask player to move closer to the healer")
@@ -428,7 +549,7 @@ local function Scan()
                 end
                 local sent, reason
                 if kind == "minimap" then
-                    sent, reason = RequestPing()
+                    sent, reason = RequestPing(true)
                     if not sent and addon.FlashMinimapSignal() then
                         sent, reason = true, reason .. " Local mark shown."
                     end
@@ -553,8 +674,8 @@ local function UpdateRoster()
     roster = {}
     wipe(orderedUnits)
     firstUnit = 1
-    isRaid = IsInRaid()
-    if IsInGroup() then
+    isRaid = addon.InAnyRaid()
+    if IsInGroup() or isRaid then
         local automatic = AutoEnabled()
         local function AddUnit(unit)
             tinsert(orderedUnits, unit)
@@ -579,25 +700,70 @@ local function UpdateRoster()
         if not roster[unit] then DisplayRange(indicators[unit], nil, false) end
     end
     addon.RefreshRangePolling(true)
+    SyncCombatAlertMacro()
+end
+
+local function WireSecureManualButton(btn, unit, allowContextMenu)
+    btn.alertUnit = unit
+    btn:SetAttribute("useOnKeyDown", false)
+    if allowContextMenu then
+        btn:RegisterForClicks("LeftButtonUp", "RightButtonUp", "MiddleButtonUp")
+    else
+        btn:RegisterForClicks("LeftButtonUp")
+    end
+    btn:SetScript("PreClick", function(self, mouseButton, down)
+        if down then return end
+        self.ranSecureMacro = false
+        if mouseButton ~= "LeftButton" then return end
+        if InCombatLockdown() then
+            self.ranSecureMacro = (self:GetAttribute("type1") == "macro")
+            return
+        end
+        if config and config.manualChat and ChatLocked() then
+            SyncCombatAlertMacro()
+            self.ranSecureMacro = (self:GetAttribute("type1") == "macro")
+        else
+            self:SetAttribute("type1", nil)
+            self:SetAttribute("macro1", nil)
+        end
+    end)
+    btn:SetScript("PostClick", function(self, mouseButton, down)
+        if down then return end
+        if allowContextMenu and (mouseButton == "RightButton" or mouseButton == "MiddleButton") then
+            NoticeMenu(self, self.alertUnit)
+            return
+        end
+        if mouseButton ~= "LeftButton" then return end
+        if self.ranSecureMacro then
+            self.ranSecureMacro = false
+            local results = { "Alert sent (" .. (combatMacroSlash or "macro") .. ")" }
+            if addon.FlashMinimapSignal() then tinsert(results, "Local minimap mark shown") end
+            SetOutcome(table.concat(results, " · "))
+        else
+            ManualAlert(self.alertUnit)
+        end
+        if not InCombatLockdown() then
+            ApplyCombatMacroToButton(self)
+        end
+    end)
+    tinsert(manualButtons, btn)
+    ApplyCombatMacroToButton(btn)
 end
 
 function addon.AttachRangeAlert(row, raid)
-    local notify = addon.Button(row, raid and "!" or "Notify", raid and 22 or 59, raid and 18 or 20)
+    local notify = addon.Button(row, raid and "!" or "Notify", raid and 18 or 59, raid and 12 or 20, "SecureActionButtonTemplate")
+    notify:SetFrameLevel(row.health:GetFrameLevel() + 4)
     if raid then
-        notify:SetPoint("TOPRIGHT", row, "TOPRIGHT", -2, -1)
-        notify.label:SetFontObject(GameFontHighlight)
+        notify:SetPoint("TOPRIGHT", row, "TOPRIGHT", -2, addon.HasHealthCues() and -3 or -2)
+        notify.label:SetFontObject(GameFontHighlightSmall)
         notify.label:SetTextColor(0.78, 0.83, 0.83)
         row.raidNotify = notify
     else
         notify:SetPoint("RIGHT", row, "RIGHT", -2, 0)
     end
-    notify:RegisterForClicks("LeftButtonUp", "RightButtonUp", "MiddleButtonUp")
-    notify:SetScript("OnClick", function(owner, button)
-        if button == "RightButton" or button == "MiddleButton" then NoticeMenu(owner, row.unit)
-        else ManualAlert(row.unit) end
-    end)
+    WireSecureManualButton(notify, row.unit, true)
     addon.Tooltip(notify, "Ask the player to move closer to the healer",
-        "Left-click uses your manual alert. Right-click or middle-click to choose a chat channel.")
+        "Left-click sends your manual alert (uses the TriageAlert combat macro during boss fights so it works in and out of combat). Right-click or middle-click out of combat to pick a channel or Whisper.")
     if raid then
         local function ClearHighlight() notify.label:SetTextColor(0.78, 0.83, 0.83) end
         notify:HookScript("OnEnter", function() notify.label:SetTextColor(0.94, 0.85, 0.68) end)
@@ -930,6 +1096,18 @@ function addon.BuildRangeSettings(frame)
         frame.boxes[switch.key] = check
         addon.Label(pane, switch.label, nil, switch.x + 25, switch.y - 4)
     end
+    addon.Tooltip(frame.boxes.automaticAlerts, "Enable automatic alerts",
+        "Automatically watch group range and alert out-of-range allies using the Automatic chat channel.")
+    addon.Tooltip(frame.boxes.autoChat, "Send automatic chat announcements",
+        "Post your announcement in the selected Automatic chat channel when a teammate stays out of range.")
+    addon.Tooltip(frame.boxes.manualChat, "Announce on manual click",
+        "Send your announcement in chat whenever you click Map + chat, Party Notify, or Raid ! (also auto-arms the TriageAlert macro for boss combat).")
+    addon.Tooltip(frame.boxes.sustained, "Repeat while out of range",
+        "Keep repeating automatic alerts after the Repeat delay while a player remains out of range. Leave off to alert once until they return.")
+    addon.Tooltip(frame.boxes.assist, "Enable healer shortcut",
+        "Enable the Mark healer / Assist ping button at the top right of the main panel.")
+    addon.Tooltip(frame.boxes.quiet, "Use healer mark for shortcut",
+        "Place a green triangle on yourself instead of sending a native Assist ping.")
     addon.Tooltip(frame.boxes.autoPing, "Automatic native minimap ping",
         "Use Auto alerts to turn reminders on or off. A native ping may be visible to your group.")
     addon.Tooltip(frame.boxes.manualPing, "Manual native minimap ping",
@@ -1031,15 +1209,19 @@ function addon.BuildRangeAlerts(panel)
 
     local ping = addon.Button(panel, "Ping target", 84, 22, "SecureActionButtonTemplate")
     ping:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -addon.inset, -77)
+    ping:SetAttribute("useOnKeyDown", false)
+    ping:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     if addon.HasNativePing() then
-        ping:SetAttribute("*type1", "macro")
-        ping:SetAttribute("macrotext", "/ping [@target,group,help,nodead] Assist")
-        addon.Tooltip(ping, "Ping your current friendly target",
-            "Select a teammate, then click for WoW's Assist ping. Your game ping audio setting applies.")
+        ping:SetAttribute("type1", "macro")
+        ping:SetAttribute("macrotext1", "/ping [@target,harm,nodead] Attack; [@target,help,nodead] Assist; [@target,exists] Ping")
+        ping:SetAttribute("type2", "macro")
+        ping:SetAttribute("macrotext2", "/ping [@target,exists] Warning")
+        addon.Tooltip(ping, "Ping your current target (enemy or ally)",
+            "Left-click: Attack ping on bosses, trash mobs, or any enemy; Assist ping on teammates; standard Ping on neutral targets.\nRight-click: Warning ping on your current target.")
     else
         ping.label:SetText("Ping unavailable")
         ping:SetEnabled(false)
-        addon.Tooltip(ping, "Assist ping unavailable", "Minimap pings can still be used where the game allows them.")
+        addon.Tooltip(ping, "Ping unavailable", "Minimap pings can still be used where the game allows them.")
     end
     autoButton = addon.Button(panel, "", 110, 22)
     autoButton:SetPoint("TOPLEFT", panel, "TOPLEFT", addon.inset, -77)
@@ -1065,12 +1247,12 @@ function addon.BuildRangeAlerts(panel)
         end
         return message
     end)
-    manualButton = addon.Button(panel, "", 113, 22)
+    manualButton = addon.Button(panel, "", 113, 22, "SecureActionButtonTemplate")
     manualButton:SetPoint("LEFT", autoButton, "RIGHT", 5, 0)
-    manualButton:SetScript("OnClick", function() ManualAlert() end)
+    WireSecureManualButton(manualButton, nil, false)
     addon.Tooltip(manualButton, "Manual alert", function()
-        local note = "Shows a local minimap mark and uses your enabled manual alert actions."
-        return config.manualChat and (note .. "\nManual channel  " .. routeByKey[config.manualRoute].label) or note
+        local note = "Sends your manual alert in combat (via TriageAlert macro) and out of combat, plus a local minimap mark."
+        return config.manualChat and (note .. "\nManual channel: " .. routeByKey[config.manualRoute].label) or note
     end)
     local settings = addon.Button(panel, "Alert settings", 101, 22)
     settings:SetPoint("LEFT", manualButton, "RIGHT", 5, 0)
@@ -1111,12 +1293,23 @@ function addon.BuildRangeAlerts(panel)
                 SetOutcome(confirmation)
                 addon.Print(confirmation)
             end
+            if pendingCombatMacro and not InCombatLockdown() then
+                SyncCombatAlertMacro()
+            end
         elseif not rosterQueued then
             rosterQueued = true
             C_Timer.After(0, function()
                 if rosterQueued then UpdateRoster() end
             end)
+            if event == "PLAYER_ENTERING_WORLD" then
+                C_Timer.After(1.5, function()
+                    if not InCombatLockdown() then SyncCombatAlertMacro() end
+                end)
+            end
         end
     end)
     UpdateRoster()
+    C_Timer.After(1.5, function()
+        if not InCombatLockdown() then SyncCombatAlertMacro() end
+    end)
 end

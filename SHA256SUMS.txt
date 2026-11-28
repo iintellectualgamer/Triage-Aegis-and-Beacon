@@ -1,0 +1,8 @@
+Triage - Aegis & Beacon 0.1.1 / Build 24 — SHA-256 Checksums
+========================================================================
+
+0f69507c2cffde487fb2f90da75a9906527d488ec327bce8f9b7d28a23b6524e  Triage-Aegis-and-Beacon-0.1.1-Build24.zip  (209,619 bytes)
+d0b79708b3deab2c6062384ee40828a6159ae070b1e048546d7a34368e20dcf3  Triage-Aegis-and-Beacon-0.1.1-Build24-Source.zip  (2,413,972 bytes)
+5ca23eb7ec2c3ce324639326963d27ac73dc32ba76909bf71ba03fe251ea9e93  Triage-Aegis-and-Beacon-0.1.1-Build24-Source.tar.gz  (2,372,594 bytes)
+705771a0780c647bccfd2816aeecbfa65dca66e2bf2343241d5838c70a1a3d5f  Triage-Aegis-and-Beacon-User-Manual-0.1.1-Build24.pdf  (42,072 bytes)
+998e39f89b97de9cb3bb938c50c7de130bd6b31e4e7d67869af8e0256720e427  TRIAGEAEGISANDBEACONGEMINIAI-011-1254x1254.png  (2,075,876 bytes)

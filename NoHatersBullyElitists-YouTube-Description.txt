@@ -1,0 +1,51 @@
+NoHatersBullyElitists v1.0.0 | World of Warcraft Addon Tutorial
+
+Install NoHatersBullyElitists, tour all six tabs, and follow a simulated chat flag from Live Feed to a draft in Ticket Export. This walkthrough uses World of Warcraft gameplay footage and covers the mini-bar, audio alerts, logging scope, and SavedVariables.
+
+0:00 Introduction
+0:16 Install and open the addon
+0:45 Floating mini-bar and minimap shortcuts
+2:00 Tab 1 Build a Live Feed view
+2:38 Tab 2 Review and copy a Ticket Export
+3:18 Tab 3 Copy support links and report in game
+4:00 Tab 4 Account and character scope
+4:35 Tab 5 Test alerts
+4:54 Tab 6 Open the Visual Manual
+5:09 Practice with a simulated flag
+5:47 Save and recover your chat logs
+6:45 Command recap
+7:00 Downloads, support, and social links
+
+Patreon post
+https://www.patreon.com/iintellectualgamer/posts/plaintext-to-v1-175378362
+
+PayPal support
+https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&hosted_button_id=XCTKVBZ3C4F3S
+
+Twitch
+https://www.twitch.tv/iintellectualgamer
+
+Instagram
+https://www.instagram.com/iintellectualgamer/
+
+MySpace
+https://www.myspace.com/intellectualgamer
+
+X
+https://x.com/iintellectualga
+
+TikTok
+https://www.tiktok.com/@iintellectualgamer
+
+YouTube
+https://www.youtube.com/iintellectualgamer
+
+CurseForge
+https://www.curseforge.com/wow/addons/nohatersbullyelitists
+
+WoWInterface
+https://www.wowinterface.com/downloads/fileinfo.php?id=27312
+
+Characters
+Wissegmini-Kil'jaeden | Paladin Draenei
+Wwiisseegemi-Tichondrius | Paladin Human

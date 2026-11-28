@@ -19,8 +19,10 @@ function addon.InitializeAppearance()
         values = {}
         addon.db.appearance = values
     end
-    if values.scale ~= 0.85 and values.scale ~= 1 and values.scale ~= 1.15 then
+    if type(values.scale) ~= "number" or not (values.scale >= 0.50 and values.scale <= 1.50) then
         values.scale = defaults.scale
+    else
+        values.scale = math.floor(values.scale * 20 + 0.5) / 20
     end
     if type(values.opacity) ~= "number" or not (values.opacity >= 25 and values.opacity <= 100) then
         values.opacity = defaults.opacity
@@ -81,9 +83,29 @@ local function BuildAppearance(page)
     local draft, checks = {}, {}
     addon.Label(page, "Appearance", "GameFontHighlightLarge", 0, 0, addon.color.accent)
     addon.Label(page, "Adjust the play panel and healing bars.", nil, 0, -29, addon.color.dim)
-    local refreshScale = ChoiceRow(page, draft, "scale", "Panel scale", {
-        { "85%", 0.85 }, { "100%", 1 }, { "115%", 1.15 },
-    }, -60)
+    addon.Label(page, "Panel scale", "GameFontHighlight", 0, -65)
+    local scaleSlider = CreateFrame("Slider", nil, page)
+    scaleSlider:SetPoint("TOPLEFT", page, "TOPLEFT", 151, -60)
+    scaleSlider:SetSize(240, 20)
+    scaleSlider:SetOrientation("HORIZONTAL")
+    scaleSlider:EnableMouse(true)
+    scaleSlider:SetMinMaxValues(50, 150)
+    scaleSlider:SetValueStep(5)
+    scaleSlider:SetObeyStepOnDrag(true)
+    local scaleTrack = scaleSlider:CreateTexture(nil, "BACKGROUND")
+    scaleTrack:SetPoint("LEFT", scaleSlider, "LEFT")
+    scaleTrack:SetPoint("RIGHT", scaleSlider, "RIGHT")
+    scaleTrack:SetHeight(4)
+    scaleTrack:SetColorTexture(unpack(addon.color.border))
+    scaleSlider:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
+    local scaleText = addon.Label(page, "100%", "GameFontHighlight", 405, -65, addon.color.accent)
+    local function ShowScale(value)
+        local pct = math.floor(value / 5 + 0.5) * 5
+        draft.scale = pct / 100
+        scaleText:SetText(("%d%%"):format(pct))
+    end
+    scaleSlider:SetScript("OnValueChanged", function(_, value) ShowScale(value) end)
+    addon.Tooltip(scaleSlider, "Panel scale", "Resize the main play panel smoothly from 50% to 150% in 5% steps. The Settings window stays at 100% scale.")
     local refreshDensity = ChoiceRow(page, draft, "density", "Party bar spacing", {
         { "Compact", "compact" }, { "Comfortable", "comfortable" },
     }, -95)
@@ -112,17 +134,17 @@ local function BuildAppearance(page)
     end
     opacity:SetScript("OnValueChanged", function(_, value) ShowOpacity(value) end)
     local choices = {
-        { "healthAmount", "Show current health" },
-        { "healthText", "Show health percentages" },
-        { "classColors", "Use class colors on party bars" },
-        { "pet", "Show a healing bar for your pet" },
-        { "minimap", "Show the Triage minimap button" },
-        { "hoverEdge", "Show health-bar hover outline" },
-        { "pinSelf", "Pin yourself in Raid view" },
-        { "pinTank", "Pin the first assigned tank" },
-        { "combatTooltips", "Show healing tooltips in combat" },
-        { "cleanseCue", "Show a cleanse cue" },
-        { "groupRoles", "Show party roles" },
+        { "healthAmount", "Show current health", "Display abbreviated current health numbers (such as 295K) on health bars." },
+        { "healthText", "Show health percentages", "Display health percentages (such as 85%) on health bars." },
+        { "classColors", "Use class colors on bars", "Color Party and Raid health bars by each player's class color." },
+        { "pet", "Show a healing bar for your pet", "Add a clickable healing bar for your active pet under Party bars." },
+        { "minimap", "Show the Triage minimap button", "Show or hide the 28x28 square Triage beacon icon on your minimap." },
+        { "hoverEdge", "Show health-bar hover outline", "Draw a thin gold outline around whichever health bar your mouse is over." },
+        { "pinSelf", "Pin yourself in Raid view", "Always place your own character first inside your Raid subgroup (in addition to the top Self bar)." },
+        { "pinTank", "Pin the first assigned tank", "Place the first assigned Tank near the top of Party or their Raid subgroup." },
+        { "combatTooltips", "Show healing tooltips in combat", "Keep click-casting tooltips visible when hovering health bars in combat." },
+        { "cleanseCue", "Show a cleanse cue", "Highlight the left edge of a health bar in blue when a dispellable debuff is detected." },
+        { "groupRoles", "Show party & raid roles", "Display Tank, Healer, and DPS icons and labels above every player's name in Party, Dungeon Finder, Timewalking, Raid Finder, and 40-man Raids." },
     }
     if addon.HasHealthCues() then
         choices[#choices + 1] = { "healthCues", "Show absorbs and incoming heals",
@@ -154,7 +176,9 @@ local function BuildAppearance(page)
         for key, check in pairs(checks) do
             check:SetChecked(draft[key])
         end
-        refreshScale()
+        local scalePct = math.floor((draft.scale or 1) * 100 / 5 + 0.5) * 5
+        scaleSlider:SetValue(scalePct)
+        ShowScale(scalePct)
         refreshDensity()
         refreshPalette()
         opacity:SetValue(draft.opacity)
@@ -206,7 +230,7 @@ local function BuildKeybinds(page)
     local function Refresh()
         for command, row in pairs(keys) do
             local key = GetBindingKey(command) or (row.getSpell and addon.HealingShortcut(row.getSpell()))
-            row.value:SetText(key or "Unbound")
+            row.value:SetText((key and addon.FormatKeyLabel(key)) or "Unbound")
             row.value:SetTextColor(unpack(key and addon.color.accent or addon.color.dim))
         end
     end
@@ -314,7 +338,8 @@ local function BuildHealingLoadout(page)
     status:SetPoint("BOTTOM", page, "BOTTOM", 0, 7)
 
     local function KeyText(key)
-        return key and ((GetBindingText and GetBindingText(key, "KEY_")) or key)
+        local text = key and ((GetBindingText and GetBindingText(key, "KEY_")) or key)
+        return text and addon.FormatKeyLabel(text)
     end
 
     local function Draw()

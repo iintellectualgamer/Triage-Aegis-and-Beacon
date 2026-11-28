@@ -1,4 +1,121 @@
 TRIAGE - AEGIS & BEACON
+Master User Manual | Update Release 0.1.1 / Build 24
+
+==============================================================================
+00. UPDATE 0.1.1 / BUILD 24 FINAL POLISH ADDENDUM
+==============================================================================
+
+1. New 28x28 Square Radiant Blue & Gold Minimap Icon:
+   - Restored the minimap button to a crisp 28x28 square shape with a thin
+     gold frame and square hover highlight.
+   - Updated Media\MinimapIcon.tga and Media\AddonIcon.tga to the new
+     all-blue radiant shield & beacon star emblem (TRIAGEAEGISANDBEACONGEMINIAI-011.png).
+   - Type /triage version in chat to verify 0.1.1 / Build 24. (Restart WoW
+     completely on first update so the new .tga textures load.)
+
+2. Continuous Panel Scale Slider (50% to 150%):
+   - Settings > Appearance now provides a smooth horizontal Panel scale slider
+     from 50% to 150% in 5% steps (matching Panel opacity). The Settings
+     window remains at 100% scale so you can always adjust it safely.
+
+3. Clearer Keyboard Shortcut Labels (Alt-, Ctrl-, Shift-):
+   - Spell tiles, hover tooltips, Healing loadout, and Settings > Keybinds now
+     display explicit modifier names (Alt-1, Alt-7, Alt-8, Ctrl-, Shift-)
+     instead of abbreviated single letters (A-1, A-7, A-8, C-, S-).
+
+==============================================================================
+PRIOR MANUAL CONTENT PRESERVED VERBATIM (0.1.1 / BUILD 23 & 0.1.0 / BUILD 22)
+==============================================================================
+
+TRIAGE - AEGIS & BEACON
+Master User Manual | Update Release 0.1.1 / Build 23
+
+==============================================================================
+0. UPDATE 0.1.1 / BUILD 23 NOTES & QUICK START GUIDE
+==============================================================================
+
+0A. 1-Minute Quick Start for New Players
+1. Close World of Warcraft completely. Extract Triage-Aegis-and-Beacon-0.1.1.zip.
+2. Copy the inner TriageAegisBeacon folder into your edition's Interface\AddOns
+   folder, overwriting older files if updating. (A full WoW restart is required
+   the first time so WoW loads the new .tga minimap and addon icon textures.)
+3. Enable Triage - Aegis & Beacon on the character select screen and log in.
+4. Type /triage version to confirm 0.1.1 / Build 23.
+5. Left-click the circular 26x26 Triage minimap beacon (or type /triage show)
+   to open the main panel. Right-click the minimap beacon to open Settings.
+6. Click Assign spells to pick or drag your heals onto mouse clicks, click
+   Save spells, and test them safely in Settings > Practice.
+
+0B. What Was Fixed & Upgraded in 0.1.1 / Build 23
+1. Tank, Healer & DPS Roles ABOVE Every Player's Name (All Group Modes):
+   - Both Raid bars (40-Man Raid, Raid Finder, Timewalking Raid) and Party bars
+     (Party, Dungeon Finder, Timewalking Dungeon, and Solo Self bar) now show
+     color-coded "Tank" (blue), "Healer" (mint), or "DPS" (coral) text plus
+     Blizzard's role icon on a high-contrast dark badge directly ABOVE each
+     player's name, with clean top clearance below the absorb and incoming-heal
+     strips so roles stay sharp on every class color.
+   - Updates live on GROUP_ROSTER_UPDATE, PLAYER_ENTERING_WORLD,
+     PLAYER_ROLES_ASSIGNED, ROLE_CHANGED_INFORM, LFG_ROLE_UPDATE,
+     INSTANCE_GROUP_SIZE_CHANGED, and RAID_ROSTER_UPDATE plus a 1.2s post-zone
+     safety refresh.
+   - Updated Settings > Appearance checkbox to "Show party & raid roles" with
+     clear hover tooltips on every Appearance and Range alerts control.
+2. Dedicated Self Bar Always Visible in Raid View:
+   - Raid and Combined (in raid) now show a dedicated "Self" bar pinned at the
+     top above Group 1 with your role, full character name in bright gold, HP/%,
+     absorbs, cleanse cue, and full click-casting.
+   - Your own slot inside Groups 1-8 is also highlighted in bright gold with a
+     gold left edge so you can locate your subgroup instantly.
+3. Ping Target Works on Bosses, Trash Mobs, Any Enemy & Teammates:
+   - Left-click Ping target: Attack ping on bosses, trash mobs, or any enemy;
+     Assist ping on friendly teammates; standard Ping on neutral targets.
+   - Right-click Ping target: Warning ping on your current target.
+4. In-Combat & Out-of-Combat "Please come closer to the healer" Fixed:
+   - In WoW Midnight (12.0+), Blizzard's Chat Messaging Lockdown blocks direct
+     addon SendChatMessage calls during boss encounters, Mythic+, and PvP with
+     "Interface action failed because of an AddOn".
+   - Triage now automatically maintains one untainted Blizzard macro named
+     TriageAlert (out of combat) matching your active channel (/i, /raid, /p,
+     or selected manual channel) and pre-arms Map + chat, Party Notify, and
+     Raid ! as SecureActionButtonTemplate buttons.
+   - IN COMBAT / BOSS LOCKDOWN: Left-clicking Map + chat, Notify, or Raid !
+     executes TriageAlert through Blizzard's secure macro path -- working
+     repeatedly with zero "Interface action failed" errors. (Ensure at least 1
+     free slot exists in /macro so Triage can create TriageAlert automatically.)
+   - OUT OF COMBAT: Left-clicking sends the personalized alert including the
+     teammate's exact name (with a 2-second per-target guard), auto-routes
+     Raid/Party to /i in matchmade instances, and right-clicking opens the full
+     channel & Whisper menu.
+   - Added a high-contrast dark backing pill and drop shadow behind "Out of
+     range" and "Far" so they stay readable on bright class-colored bars.
+5. Compact 26x26 Custom Minimap Beacon, UI Polish & Classic Buff Safety:
+   - Circular Tactical Beacon minimap icon (Media\MinimapIcon.tga) at 26x26
+     plus AddonIcon.tga in all three .toc files.
+   - Bolder - / + / x title bar controls for easy expanding when minimized.
+   - Guarded LE_PARTY_CATEGORY_INSTANCE in Buffs.lua for Classic clients.
+
+0C. Quick Reference: Reading a Health Bar
+  Party / Raid Self Bar:
+    [Absorb / Incoming Heal Strips]
+    [Self / Party #]  [Role Icon + Tank/Healer/DPS]
+                      [Player Name]                   [HP / %]  [Out of range]  [Notify]
+  Raid Group Bar (Groups 1-8):
+    [Absorb / Incoming Heal Strips]
+    [Role Icon + Tank/Healer/DPS]  [!]
+    [Player Name]
+    [HP / %]                      [Far]
+  Bar Cues:
+    Blue top strip = Damage shield | Amber top strip = Heal absorb
+    Green top strip = Incoming heal | Red bottom line = Below 30% HP
+    Blue left edge = Dispellable debuff (Cleanse cue)
+    Gold left edge & gold name (Raid) = Your own character
+    Amber/Red right edge (Classic/Forever) = High threat / Aggro
+
+==============================================================================
+ORIGINAL 0.1.0 / BUILD 22 USER MANUAL (PRESERVED VERBATIM BELOW)
+==============================================================================
+
+TRIAGE - AEGIS & BEACON
 User manual | Initial public release 0.1.0 / Build 22
 
 ==============================================================================

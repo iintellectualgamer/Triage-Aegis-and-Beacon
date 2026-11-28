@@ -129,3 +129,8 @@ end
 function addon.SuggestedUtilitySpells()
     return { extra1 = suggested[1], extra2 = suggested[2] }
 end
+
+function addon.FormatKeyLabel(key)
+    if type(key) ~= "string" or key == "" then return nil end
+    return key:gsub("ALT%-", "Alt-"):gsub("CTRL%-", "Ctrl-"):gsub("SHIFT%-", "Shift-")
+end

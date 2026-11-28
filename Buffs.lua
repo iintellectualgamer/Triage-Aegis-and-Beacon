@@ -53,7 +53,7 @@ local function Destination(key)
 end
 
 local function ActiveGroup()
-    if IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then return "INSTANCE_CHAT", "/i " end
+    if LE_PARTY_CATEGORY_INSTANCE and IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then return "INSTANCE_CHAT", "/i " end
     if IsInRaid() then return "RAID", "/raid " end
     if IsInGroup() then return "PARTY", "/p " end
 end
@@ -81,7 +81,7 @@ local function CoverageUnits()
             own = unit == "player" or (UnitIsUnit and ReadableTrue(UnitIsUnit(unit, "player"))),
         })
     end
-    if IsInRaid() then
+    if addon.InAnyRaid() then
         addon.ForEachRaidMember(Inspect)
     else
         if ReadableTrue(UnitExists("player")) then Inspect("player") end
@@ -384,7 +384,7 @@ function addon.InitializeBuffCoverage()
             end
         elseif event == "GROUP_JOINED" and not isSecret(category) and not isSecret(guid) and type(guid) == "string" then
             local instance = ActiveGroup() == "INSTANCE_CHAT"
-            if (category == LE_PARTY_CATEGORY_INSTANCE) == instance and guid ~= groupGUID then
+            if LE_PARTY_CATEGORY_INSTANCE and (category == LE_PARTY_CATEGORY_INSTANCE) == instance and guid ~= groupGUID then
                 CancelStart()
                 groupGUID, groupContext, pendingStart = guid, nil, false
             end

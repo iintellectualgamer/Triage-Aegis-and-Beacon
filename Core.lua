@@ -25,6 +25,10 @@ addon.raidGroupLimit = 8
 addon.raidGroupSize = 5
 addon.raidMemberLimit = addon.raidGroupLimit * addon.raidGroupSize
 
+function addon.InAnyRaid()
+    return IsInRaid() or (LE_PARTY_CATEGORY_INSTANCE and IsInRaid(LE_PARTY_CATEGORY_INSTANCE)) or false
+end
+
 function addon.ForEachRaidMember(visit)
     for index = 1, addon.raidMemberLimit do
         local unit = "raid" .. index
@@ -83,8 +87,8 @@ end
 
 function addon.ReleaseLabel()
     local metadata = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
-    local version = metadata and metadata(addonName, "Version") or "0.1.0"
-    local build = metadata and metadata(addonName, "X-Build") or "22"
+    local version = metadata and metadata(addonName, "Version") or "0.1.1"
+    local build = metadata and metadata(addonName, "X-Build") or "24"
     return version .. " / " .. (build:match("^%d+$") and ("Build " .. build) or build)
 end
 
@@ -316,13 +320,15 @@ local function BuildPanel()
 
     local close = addon.Button(panel, "x", 26, 26, "SecureHandlerClickTemplate")
     close:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -addon.inset, -10)
+    close.label:SetFontObject(GameFontHighlight)
     addon.BindPanelButton(close, "hide")
-    addon.Tooltip(close, "Hide " .. addon.title, "Use the gold minimap button to open the panel again.")
+    addon.Tooltip(close, "Hide " .. addon.title, "Left-click the Triage minimap beacon or type /triage show to open the panel again.")
 
     local minimize = addon.Button(panel, "-", 26, 26, "SecureHandlerClickTemplate")
     minimize:SetPoint("RIGHT", close, "LEFT", -5, 0)
+    minimize.label:SetFontObject(GameFontHighlight)
     addon.BindPanelButton(minimize, "collapse-toggle")
-    addon.Tooltip(minimize, "Minimize or expand", "Keep the title bar and settings within reach.")
+    addon.Tooltip(minimize, "Minimize or expand", "Collapse to the title bar or expand back to your full panel.")
     panel.minimizeButton = minimize
 
     local settings = addon.Button(panel, "Settings", 72, 26)
