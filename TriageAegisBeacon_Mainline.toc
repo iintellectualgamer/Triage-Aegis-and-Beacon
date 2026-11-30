@@ -1,0 +1,28 @@
+## Interface: 120107, 120105, 120200, 120205, 120207, 120100, 120007, 120005, 120001, 120000
+## Title: Triage - Aegis & Beacon
+## Author: iintellectualgamer
+## Notes: Healing range alerts, click casting, and world, party, and target markers.
+## Version: 0.2.0
+## X-Build: 29
+## X-Curse-Project-ID: 1822625
+## X-Wago-ID: 4N2bA9NL
+## X-WoWI-ID: 27321
+## IconTexture: Interface\AddOns\TriageAegisBeacon\Media\AddonIcon
+## SavedVariables: TriageAegisBeaconAccountDB
+## SavedVariablesPerCharacter: TriageAegisBeaconDB
+
+ClientAPI.lua
+Core.lua
+CombatPanel.lua
+Spellbook.lua
+HealingSpells.lua
+AbilityPicker.lua
+Profiles.lua
+Utility.lua
+Markers.lua
+HealingIndicators.lua
+Healing.lua
+RangeAlerts.lua
+Buffs.lua
+Settings.lua
+Minimap.lua

@@ -119,21 +119,90 @@ function addon.BuildMarkers(panel)
     ready:SetAttribute("macrotext", "/readycheck")
     addon.Tooltip(ready, "Ready check", "Start a built-in group ready check when you have permission.")
 
-    local pull = addon.Button(panel, "10s pull", 92, footerHeight)
+    local pullChoices = { 10, 15, 5, 0 }
+    local function PullSeconds()
+        local saved = addon.db and addon.db.pullSeconds
+        for _, v in ipairs(pullChoices) do
+            if saved == v then return v end
+        end
+        return 10
+    end
+    local function PullLabel(sec)
+        return sec == 0 and "Cancel pull" or (sec .. "s pull")
+    end
+    local pull = addon.Button(panel, PullLabel(PullSeconds()), 92, footerHeight)
     pull:SetPoint("LEFT", ready, "RIGHT", 6, 0)
+    pull:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     local countdown = (C_PartyInfo and C_PartyInfo.DoCountdown) or DoCountdown
     pull:SetEnabled(type(countdown) == "function")
-    pull:SetScript("OnClick", function()
+    pull:SetScript("OnClick", function(self, mouseButton)
+        if mouseButton == "RightButton" then
+            local cur = PullSeconds()
+            local nextVal = pullChoices[1]
+            for i, v in ipairs(pullChoices) do
+                if v == cur then nextVal = pullChoices[(i % #pullChoices) + 1]; break end
+            end
+            addon.db.pullSeconds = nextVal
+            self.label:SetText(PullLabel(nextVal))
+            addon.Print("Pull timer set to " .. PullLabel(nextVal) .. ".")
+            return
+        end
         if not IsInGroup() then
             addon.Print("Join a group before starting a countdown.")
             return
         end
-        local ok, started = pcall(countdown, 10)
+        local sec = PullSeconds()
+        local ok, started = pcall(countdown, sec)
         if not ok or started == false then
-            addon.Print("WoW could not start the countdown. Check your group permissions.")
+            addon.Print("WoW could not update the countdown. Check your group permissions.")
         end
     end)
-    addon.Tooltip(pull, "Pull countdown", "Start WoW's ten-second group countdown.")
+    addon.Tooltip(pull, "Pull countdown", function()
+        return "Left-click: Run " .. PullLabel(PullSeconds()) .. ".\nRight-click: Cycle 10s / 15s / 5s / Cancel pull."
+    end)
+
+    local markTanks = addon.Button(panel, "Mark tanks", 96, footerHeight)
+    markTanks:SetPoint("LEFT", pull, "RIGHT", 6, 0)
+    markTanks:SetScript("OnClick", function()
+        if not SetRaidTarget then
+            addon.Print("Raid target marking is unavailable on this client.")
+            return
+        end
+        if not IsInGroup() then
+            addon.Print("Join a party or raid before marking tanks.")
+            return
+        end
+        if addon.InAnyRaid() and UnitIsGroupLeader and UnitIsGroupAssistant then
+            local isSecret = issecretvalue or function() return false end
+            local leader = UnitIsGroupLeader("player")
+            local assist = UnitIsGroupAssistant("player")
+            if not isSecret(leader) and not isSecret(assist) and not leader and not assist then
+                addon.Print("You need Raid Leader or Assist to mark tanks.")
+                return
+            end
+        end
+        local tankIcons = { 6, 1 } -- Square, Star
+        local marked = 0
+        local function TryMark(unit)
+            if marked >= #tankIcons then return end
+            if addon.ResolveUnitRole and addon.ResolveUnitRole(unit) == "TANK" then
+                marked = marked + 1
+                pcall(SetRaidTarget, unit, tankIcons[marked])
+            end
+        end
+        if addon.InAnyRaid() then
+            addon.ForEachRaidMember(TryMark)
+        else
+            TryMark("player")
+            for i = 1, 4 do TryMark("party" .. i) end
+        end
+        if marked == 0 then
+            addon.Print("No assigned tanks found to mark.")
+        else
+            addon.Print("Marked " .. marked .. (marked == 1 and " tank (Square)." or " tanks (Square & Star)."))
+        end
+    end)
+    addon.Tooltip(markTanks, "Mark tanks", "One-click helper: sets Square on Tank 1 and Star on Tank 2 when you have group permission.")
     panel:SetHeight(footerTop + footerHeight + 6)
 
     for index, marker in ipairs(markers) do

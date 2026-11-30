@@ -32,10 +32,27 @@ end
 local function PlayerSpecRole()
     local getSpec = (C_SpecializationInfo and C_SpecializationInfo.GetSpecialization) or GetSpecialization
     local getRole = (C_SpecializationInfo and C_SpecializationInfo.GetSpecializationRole) or GetSpecializationRole
-    if not (getSpec and getRole) then return nil end
-    local spec = getSpec()
-    if isSecret(spec) or type(spec) ~= "number" or spec <= 0 then return nil end
-    return NormalizeRole(getRole(spec))
+    if getSpec and getRole then
+        local ok, spec = pcall(getSpec)
+        if ok and not isSecret(spec) and type(spec) == "number" and spec > 0 then
+            local okR, raw = pcall(getRole, spec)
+            if okR then
+                local role = NormalizeRole(raw)
+                if role then return role end
+            end
+        end
+    end
+    if GetSpecialization and GetSpecializationInfo then
+        local ok, spec = pcall(GetSpecialization)
+        if ok and not isSecret(spec) and type(spec) == "number" and spec > 0 then
+            local okI, _, _, _, _, roleRaw = pcall(GetSpecializationInfo, spec)
+            if okI then
+                local role = NormalizeRole(roleRaw)
+                if role then return role end
+            end
+        end
+    end
+    return nil
 end
 
 local function ResolveUnitRole(unit)
@@ -68,6 +85,7 @@ local function ResolveUnitRole(unit)
     end
     return nil
 end
+addon.ResolveUnitRole = ResolveUnitRole
 
 local rows, keys, trays, clickKeys = {}, {}, {}, {}
 local raidSelfRow
@@ -228,15 +246,101 @@ local function RefreshHealingShortcuts()
     end
 end
 
+
+local function IsTriageCommand(cmd)
+    if type(cmd) ~= "string" or cmd == "" then return false end
+    return cmd:find("TriageBeaconKey", 1, true) ~= nil or cmd == "TRIAGEBEACON_MARKERS"
+end
+
+function addon.InspectKeybindConflict(key, ownCommand)
+    if type(key) ~= "string" or key == "" then return nil end
+    local upper = key:upper()
+    if GetBindingAction then
+        local regular = GetBindingAction(upper)
+        if regular and regular ~= "" and regular ~= ownCommand and not IsTriageCommand(regular) then
+            local friendly = (GetBindingName and GetBindingName(regular)) or regular
+            return "Bound in WoW to: " .. tostring(friendly)
+        end
+        local active = GetBindingAction(upper, true)
+        if active and active ~= "" and active ~= ownCommand and not IsTriageCommand(active) then
+            local friendly = (GetBindingName and GetBindingName(active)) or active
+            return "Overridden by: " .. tostring(friendly)
+        end
+    end
+    if GetModifiedClick then
+        local selfMod = GetModifiedClick("SELFCAST")
+        local focusMod = GetModifiedClick("FOCUSCAST")
+        local modPrefix, baseKey = upper:match("^(.-)%-([^%-]+)$")
+        if modPrefix and baseKey and baseKey:match("^[0-9]$") then
+            if type(selfMod) == "string" and selfMod ~= "" and selfMod ~= "NONE" and modPrefix == selfMod:upper() then
+                return "Overlaps Blizzard Self-Cast modifier (" .. selfMod .. " + action bar " .. baseKey .. ")"
+            end
+            if type(focusMod) == "string" and focusMod ~= "" and focusMod ~= "NONE" and modPrefix == focusMod:upper() then
+                return "Overlaps Blizzard Focus-Cast modifier (" .. focusMod .. " + action bar " .. baseKey .. ")"
+            end
+        end
+    end
+    return nil
+end
+
+function addon.ScanKeybindConflicts()
+    local conflicts, seen = {}, {}
+    local function Check(key, label, ownCommand)
+        if not key or key == "" or seen[key] then return end
+        local detail = addon.InspectKeybindConflict(key, ownCommand)
+        if detail then
+            seen[key] = true
+            tinsert(conflicts, { key = key, label = label, detail = detail })
+        end
+    end
+    if GetBindingKey then
+        local cmds = {
+            { "TRIAGEBEACON_MARKERS", "Marker list" },
+            { "CLICK TriageBeaconKeyAssist:LeftButton", "Healer signal" },
+            { "CLICK TriageBeaconKeyEmergency:LeftButton", "Emergency heal" },
+            { "CLICK TriageBeaconKeyClearTarget:LeftButton", "Clear icon" },
+            { "CLICK TriageBeaconKeyClearWorld:LeftButton", "Clear all markers" },
+        }
+        for i = 1, 3 do
+            tinsert(cmds, { "CLICK TriageBeaconKeySingle" .. i .. ":LeftButton", "Single-target " .. i })
+            tinsert(cmds, { "CLICK TriageBeaconKeyArea" .. i .. ":LeftButton", "Area heal " .. i })
+        end
+        for i = 1, 8 do
+            tinsert(cmds, { "CLICK TriageBeaconKeyTarget" .. i .. ":LeftButton", "Target icon " .. i })
+            tinsert(cmds, { "CLICK TriageBeaconKeyWorld" .. i .. ":LeftButton", "World marker " .. i })
+        end
+        for _, item in ipairs(cmds) do
+            local k1, k2 = GetBindingKey(item[1])
+            if k1 then Check(k1, item[2], item[1]) end
+            if k2 then Check(k2, item[2], item[1]) end
+        end
+    end
+    if addon.db and addon.db.healingShortcutKeys ~= false then
+        for key, button in pairs(shortcutOverrides) do
+            Check(key, "Auto key", BindingCommand(button))
+        end
+    end
+    table.sort(conflicts, function(a, b) return a.key < b.key end)
+    return conflicts
+end
+
 function addon.HealingShortcut(spell)
     local info = addon.SpellInfo(spell)
     return info and shortcutLabels[info.spellID]
 end
 
+function addon.IsAutoOverrideKey(key)
+    if type(key) ~= "string" or key == "" then return false end
+    return shortcutOverrides[key] ~= nil
+end
+
 function addon.AssignedHealingKey(spell, click)
     if not spell or spell == addon.disabledClick then return end
     local key = clickKeys[click]
-    return (key and BoundHealingKey(key)) or addon.HealingShortcut(spell)
+    local manual = key and BoundHealingKey(key)
+    if manual then return manual, false end
+    local auto = addon.HealingShortcut(spell)
+    if auto then return auto, addon.IsAutoOverrideKey(auto) end
 end
 
 function addon.OpenHealingGesture(key)
@@ -248,29 +352,58 @@ end
 local function ArrangeRaid()
     if not raidSection then return end
     local groups, occupied, layout, assigned, uncertain = {}, {}, {}, {}, {}
-    for group = 1, addon.raidGroupLimit do groups[group] = {} end
-    if addon.InAnyRaid() then
-        addon.ForEachRaidMember(function(unit, index)
-            occupied[unit] = true
-            local _, _, group = GetRaidRosterInfo(index)
-            local members = not isSecret(group) and groups[group]
-            if members and #members < addon.raidGroupSize then tinsert(members, { unit = unit, index = index }) end
-        end)
-    end
-    local function Priority(unit)
-        if unit == raidSelf then return 1 end
-        if unit == raidTank then return 2 end
-        return 3
-    end
-    for group, members in ipairs(groups) do
-        table.sort(members, function(a, b)
-            local first, second = Priority(a.unit), Priority(b.unit)
-            if first ~= second then return first < second end
+    local byRole = addon.db and addon.db.appearance and addon.db.appearance.raidLayout == "role"
+    local rowHeaderNames = {}
+    if byRole then
+        local list = {}
+        if addon.InAnyRaid() then
+            addon.ForEachRaidMember(function(unit, index)
+                occupied[unit] = true
+                local role = ResolveUnitRole(unit)
+                local rank = role == "TANK" and 1 or role == "HEALER" and 2 or role == "DAMAGER" and 3 or 4
+                tinsert(list, { unit = unit, index = index, rank = rank, role = role })
+            end)
+        end
+        table.sort(list, function(a, b)
+            if a.rank ~= b.rank then return a.rank < b.rank end
+            if a.unit == raidSelf and b.unit ~= raidSelf then return true end
+            if b.unit == raidSelf and a.unit ~= raidSelf then return false end
+            if a.unit == raidTank and b.unit ~= raidTank then return true end
+            if b.unit == raidTank and a.unit ~= raidTank then return false end
             return a.index < b.index
         end)
-        for column, entry in ipairs(members) do
-            layout[(group - 1) * addon.raidGroupSize + column] = entry.unit
+        local rankName = { [1] = "Tanks", [2] = "Healers", [3] = "DPS", [4] = "Raid" }
+        for slot, entry in ipairs(list) do
+            layout[slot] = entry.unit
             assigned[entry.unit] = true
+            local line = math.floor((slot - 1) / addon.raidGroupSize) + 1
+            if not rowHeaderNames[line] then rowHeaderNames[line] = rankName[entry.rank] or ("Row " .. line) end
+        end
+    else
+        for group = 1, addon.raidGroupLimit do groups[group] = {} end
+        if addon.InAnyRaid() then
+            addon.ForEachRaidMember(function(unit, index)
+                occupied[unit] = true
+                local _, _, group = GetRaidRosterInfo(index)
+                local members = not isSecret(group) and groups[group]
+                if members and #members < addon.raidGroupSize then tinsert(members, { unit = unit, index = index }) end
+            end)
+        end
+        local function Priority(unit)
+            if unit == raidSelf then return 1 end
+            if unit == raidTank then return 2 end
+            return 3
+        end
+        for group, members in ipairs(groups) do
+            table.sort(members, function(a, b)
+                local first, second = Priority(a.unit), Priority(b.unit)
+                if first ~= second then return first < second end
+                return a.index < b.index
+            end)
+            for column, entry in ipairs(members) do
+                layout[(group - 1) * addon.raidGroupSize + column] = entry.unit
+                assigned[entry.unit] = true
+            end
         end
     end
 
@@ -307,20 +440,40 @@ local function ArrangeRaid()
             row.raidSlot, row.raidStart = index, gridStart
         end
     end
+    -- Fix #16: Compact unoccupied trailing raid rows (Groups 5-8 when empty) so Combined Markers stay on-screen.
+    local highestOccupiedGroup = 0
+    for slot = 1, addon.raidMemberLimit do
+        local u = layout[slot]
+        if u and occupied[u] then
+            local g = math.floor((slot - 1) / addon.raidGroupSize) + 1
+            if g > highestOccupiedGroup then highestOccupiedGroup = g end
+        end
+    end
+    local visibleGroups = highestOccupiedGroup > 0
+        and math.min(addon.raidGroupLimit, math.max(4, highestOccupiedGroup))
+        or 4
     for group, label in ipairs(raidLabels) do
-        label:SetText(uncertain[group] and ("G" .. group .. " / ?") or ("Group " .. group))
+        label:SetShown(group <= visibleGroups)
+        if byRole then
+            label:SetText(rowHeaderNames[group] or ("Row " .. group))
+        else
+            label:SetText(uncertain[group] and ("G" .. group .. " / ?") or ("Group " .. group))
+        end
         if label.raidStart ~= gridStart then
             label:ClearAllPoints()
             label:SetPoint("TOPLEFT", raidSection, "TOPLEFT", addon.inset, -gridStart - (group - 1) * raidRowHeight - 8)
             label.raidStart = gridStart
         end
     end
-    local bottom = gridStart + addon.raidGroupLimit * raidRowHeight
+    local bottom = gridStart + visibleGroups * raidRowHeight
     local height = bottom + 26 + addon.LegacyResourceHeight()
     if raidSection:GetHeight() ~= height then
         raidHint:ClearAllPoints()
         raidHint:SetPoint("TOPLEFT", raidSection, "TOPLEFT", addon.inset, -bottom - 4)
         raidSection:SetHeight(height)
+        if addon.panel and not InCombatLockdown() and addon.ResizePanel then
+            addon.ResizePanel()
+        end
     end
 end
 
@@ -376,9 +529,69 @@ local function WriteClick(root, key, action)
     end
 end
 
+local battleRezIDs = {
+    391054, -- Intercession (Paladin)
+    20484,  -- Rebirth (Druid)
+    61999,  -- Raise Ally (Death Knight)
+    20707,  -- Soulstone (Warlock)
+}
+local oocRezIDs = {
+    7328,   -- Redemption (Paladin)
+    2006,   -- Resurrection (Priest)
+    50769,  -- Revive (Druid)
+    2008,   -- Ancestral Spirit (Shaman)
+    115178, -- Resuscitate (Monk)
+    361227, -- Return (Evoker)
+    212056, -- Absolution
+    212036, -- Mass Resurrection
+    212040, -- Revitalize
+    212048, -- Ancestral Vision
+    212051, -- Reawaken
+    361178, -- Mass Return
+}
+
+local function FirstKnownSpellName(ids)
+    for _, id in ipairs(ids) do
+        if addon.KnowsSpell and addon.KnowsSpell(id) then
+            local name = addon.SpellText and addon.SpellText(id)
+            if name and name ~= "" and not name:find("[%c;%[%]]") then return name end
+        end
+        -- Fallback for Classic / WoW Forever ranked resurrection spells whose highest learned rank has a different ID
+        local baseName = Spell and Spell.GetSpellName and Spell.GetSpellName(id)
+        if baseName and baseName ~= "" and addon.SpellInfo then
+            local info = addon.SpellInfo(baseName)
+            if info and info.spellID and addon.KnowsSpell and addon.KnowsSpell(info.spellID) then
+                local name = addon.SpellText and addon.SpellText(info.spellID) or info.name
+                if name and name ~= "" and not name:find("[%c;%[%]]") then return name end
+            end
+        end
+    end
+    return nil
+end
+
+local function LearnedResurrectPair()
+    if not (addon.db and addon.db.smartResurrect) then return nil, nil end
+    return FirstKnownSpellName(battleRezIDs), FirstKnownSpellName(oocRezIDs)
+end
+
 local function TargetCastMacro(unit, cast)
-    local condition = "[@" .. unit .. ",help," .. cast.life .. "]"
-    return "/cast " .. condition .. " " .. cast.name .. "\n/target " .. condition
+    -- Always pass the explicit unit token after [@unit,exists] so WoW reliably targets living, dead, ghost, and offline players in combat.
+    local targetLine = cast.target and ("/target [@" .. unit .. ",exists] " .. unit .. "\n") or ""
+    if cast.rawMacro then
+        return targetLine .. cast.rawMacro
+    end
+    local condition = cast.life == "any" and ("[@" .. unit .. ",help]") or ("[@" .. unit .. ",help," .. cast.life .. "]")
+    local clauses = {}
+    if cast.life == "nodead" then
+        if cast.brez then
+            clauses[#clauses + 1] = "[@" .. unit .. ",combat,dead,help] " .. cast.brez
+        end
+        if cast.rez then
+            clauses[#clauses + 1] = "[@" .. unit .. ",nocombat,dead,help] " .. cast.rez
+        end
+    end
+    clauses[#clauses + 1] = condition .. " " .. cast.name
+    return targetLine .. "/cast " .. table.concat(clauses, "; ")
 end
 
 local function LivingFriendly(unit)
@@ -435,21 +648,28 @@ local function PrepareEmergencyCast(button)
     addon.ConfigureSpellKey(button, spell, true, chosen)
 end
 
-local function ReadTargetCast(spell, style)
-    if style ~= "friendly" and style ~= "ally" and style ~= "freedom" and style ~= "resurrect" and style ~= "dual" then return end
-    local info = addon.SpellInfo(spell)
-    if not info or (info.maxRange or 0) <= 0 then return end
-    if style ~= "resurrect" and style ~= "dual" and not Spell.IsSpellHelpful(info.spellID) then return end
-    local name = addon.SpellText(spell)
-    if not name or name:find("[%c;%[%]]") then return end
-    if type(spell) == "number" and name == info.name then
-        local named, learned = Spell.GetSpellInfo(name), addon.SpellInfo(name)
-        local exact = addon.ActiveSpellID(info.spellID)
-        if not named or not learned or addon.ActiveSpellID(named.spellID) ~= exact
-            or addon.ActiveSpellID(learned.spellID) ~= exact then return end
+local function ReadTargetCast(spell, style, wantTarget, rawMacro, brezName, oocRezName)
+    if rawMacro then
+        if not wantTarget then return nil end
+        local cast = { rawMacro = rawMacro, target = true }
+        if #TargetCastMacro("raid40", cast) <= 255 then return cast end
+        return nil
     end
-    local cast = { name = name, life = style == "resurrect" and "dead" or "nodead" }
+    local name = addon.SpellText(spell)
+    if not name or name == "" or name:find("[%c;%[%]]") then return nil end
+    local life = style == "resurrect" and "dead" or (style == "friendly_any" and "any" or "nodead")
+    local allowSmartRez = (life == "nodead") and (style == "friendly" or style == "ally" or style == "dual" or style == "freedom")
+    local brez = allowSmartRez and brezName or nil
+    local rez = allowSmartRez and oocRezName or nil
+    if not wantTarget and not brez and not rez then return nil end
+    local cast = { name = name, life = life, target = wantTarget == true, brez = brez, rez = rez }
     if #TargetCastMacro("raid40", cast) <= 255 then return cast end
+    -- If combined brez+rez+target exceeded 255 chars, keep target + primary spell safely
+    if wantTarget then
+        local slim = { name = name, life = life, target = true }
+        if #TargetCastMacro("raid40", slim) <= 255 then return slim end
+    end
+    return nil
 end
 
 local function ApplyTargetCasts(wanted)
@@ -462,7 +682,9 @@ local function ApplyTargetCasts(wanted)
     end
     for attribute, cast in pairs(wanted) do
         local previous = targetCasts[attribute]
-        if not previous or cast.name ~= previous.name or cast.life ~= previous.life then
+        if not previous or cast.name ~= previous.name or cast.life ~= previous.life
+            or cast.target ~= previous.target or cast.brez ~= previous.brez
+            or cast.rez ~= previous.rez or cast.rawMacro ~= previous.rawMacro then
             for unit, row in pairs(rows) do row:SetAttribute(attribute, TargetCastMacro(unit, cast)) end
             if raidSelfRow then raidSelfRow:SetAttribute(attribute, TargetCastMacro("player", cast)) end
         end
@@ -473,15 +695,18 @@ end
 local function BindHealthClicks()
     local actions = {}
     local spellActions, wanted = { [addon.targetClick] = targetAction, [addon.disabledClick] = disabledAction }, {}
+    local wantTarget = addon.db.targetOnHeal == true
+    local brezName, oocRezName = LearnedResurrectPair()
     for key, spell in pairs(addon.HealthClickActions()) do
         if not spellActions[spell] then
             local castSpell = addon.HealthBarSpell(spell)
             local style = addon.SpellStyle(castSpell)
             local useMacro = style == "enemy" or style == "self" or style == "standalone" or style == "pet"
             local macro = useMacro and addon.SpellMacro(castSpell) or nil
-            local targetCast = addon.db.targetOnHeal == true and ReadTargetCast(castSpell, style)
+            local targetCast = ReadTargetCast(castSpell, style, wantTarget, macro, brezName, oocRezName)
             spellActions[spell] = {
-                type = (macro or targetCast) and "macro" or "spell", spell = castSpell, macrotext = macro,
+                type = (macro or targetCast) and "macro" or "spell", spell = castSpell,
+                macrotext = targetCast and nil or macro,
                 targetCast = targetCast,
             }
         end
@@ -641,6 +866,7 @@ local function ApplyBindings()
     end
     if addon.RefreshPracticeBindings then addon.RefreshPracticeBindings() end
     if addon.RefreshHealingLoadout then addon.RefreshHealingLoadout() end
+    if addon.RefreshMainTargetButton then addon.RefreshMainTargetButton() end
     RefreshHoveredClickTooltip()
     if next(pendingBindingMessages) then
         local message = "Saved spell settings are active."
@@ -894,15 +1120,22 @@ function addon.BuildSpellSettings(frame)
     addon.Label(frame, "Custom spells", "GameFontHighlightLarge", 0, 0, addon.color.accent)
     addon.Label(frame, "Enter a spell name, ID, /target, or None. You can also drag a spell here.", nil, 0, -28, addon.color.dim)
     addon.Label(frame, "Modifiers", nil, 0, -59, addon.color.dim)
+    local clearMods = addon.Button(frame, "Clear", 48, 22)
+    clearMods:SetPoint("TOPLEFT", frame, "TOPLEFT", 224, -53)
+    addon.Tooltip(clearMods, "Clear stacked modifiers", "Turn off Alt, Ctrl, and Shift to edit plain mouse clicks.")
     local previous = addon.Button(frame, "<", 27, 24)
-    previous:SetPoint("TOPLEFT", frame, "TOPLEFT", 249, -52)
+    previous:SetPoint("TOPLEFT", frame, "TOPLEFT", 280, -52)
     addon.Tooltip(previous, "Previous mouse buttons", "Show the previous group of mouse buttons.")
-    local range = addon.Label(frame, "", "GameFontHighlight", 282, -58)
-    range:SetWidth(128)
+    local range = addon.Label(frame, "", "GameFontHighlight", 312, -58)
+    range:SetWidth(116)
     range:SetJustifyH("CENTER")
     local following = addon.Button(frame, ">", 27, 24)
     following:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, -52)
     addon.Tooltip(following, "More mouse buttons", "Show the next group of mouse buttons, through Button 31.")
+    local modBadge = addon.Label(frame, "", "GameFontHighlightSmall", 0, -79, addon.color.accent)
+    modBadge:SetWidth(494)
+    modBadge:SetJustifyH("LEFT")
+    modBadge:SetWordWrap(false)
 
     local function RememberFields()
         for _, row in ipairs(fields) do
@@ -916,11 +1149,24 @@ function addon.BuildSpellSettings(frame)
 
     local function DrawFields()
         local prefix = ""
+        local activeMods = {}
         local active = addon.HealthClickSpells()
         local inactive = false
         for _, modifier in ipairs(modifiers) do
             addon.SelectTab(modifier.tab, modifier.active == true)
-            if modifier.active then prefix = prefix .. modifier.key end
+            if modifier.active then
+                prefix = prefix .. modifier.key
+                tinsert(activeMods, modifier.label)
+            end
+        end
+        if #activeMods > 0 then
+            modBadge:SetText("Editing: " .. table.concat(activeMods, " + ") .. " + mouse clicks")
+            modBadge:SetTextColor(unpack(addon.color.accent))
+            clearMods:SetEnabled(true)
+        else
+            modBadge:SetText("Editing: Plain mouse clicks (no modifiers)")
+            modBadge:SetTextColor(unpack(addon.color.dim))
+            clearMods:SetEnabled(false)
         end
         local last = math.min(first + pageSize - 1, addon.mouseButtonCount)
         range:SetText(first == last and ("Button " .. first) or ("Buttons " .. first .. "-" .. last))
@@ -998,7 +1244,7 @@ function addon.BuildSpellSettings(frame)
 
     for index, modifier in ipairs(modifiers) do
         local tab = addon.Tab(frame, modifier.label, 46, 24)
-        tab:SetPoint("TOPLEFT", frame, "TOPLEFT", 71 + (index - 1) * 51, -52)
+        tab:SetPoint("TOPLEFT", frame, "TOPLEFT", 66 + (index - 1) * 51, -52)
         tab:SetScript("OnClick", function()
             RememberFields()
             modifier.active = not modifier.active
@@ -1006,6 +1252,11 @@ function addon.BuildSpellSettings(frame)
         end)
         modifier.tab = tab
     end
+    clearMods:SetScript("OnClick", function()
+        RememberFields()
+        for _, modifier in ipairs(modifiers) do modifier.active = false end
+        DrawFields()
+    end)
     previous:SetScript("OnClick", function()
         RememberFields()
         if first > 1 then first = first - pageSize end
@@ -1017,7 +1268,7 @@ function addon.BuildSpellSettings(frame)
         DrawFields()
     end)
     for index = 1, pageSize do
-        local y = -95 - (index - 1) * 35
+        local y = -100 - (index - 1) * 34
         local label = addon.Label(frame, "", nil, 0, y - 6, addon.color.accent)
         local edit, pick = AddSpellField(frame, y, Save, true)
         fields[index] = { label = label, edit = edit, pick = pick }
@@ -1081,6 +1332,11 @@ function addon.BuildMouseSettings(page)
             page.fields[key]:SetText(FieldText(addon.HealthClickInput(clickKeys[key])))
         end
         page.targetOnHeal:SetChecked(addon.db.targetOnHeal == true)
+        if page.emergencyAutoTarget then page.emergencyAutoTarget:SetChecked(addon.db.emergencyAutoTarget ~= false) end
+        if page.targetOnAlert then
+            page.targetOnAlert:SetChecked(addon.db.rangeAlerts and addon.db.rangeAlerts.targetOnAlert == true)
+        end
+        if page.smartResurrect then page.smartResurrect:SetChecked(addon.db.smartResurrect == true) end
         page.errorText:SetText("")
     end
     local function Save()
@@ -1112,28 +1368,98 @@ function addon.BuildMouseSettings(page)
         page.fields[key] = AddSpellField(page, y, Save, true)
     end
     local targetOnHeal = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
-    targetOnHeal:SetSize(22, 22)
-    targetOnHeal:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -197)
+    targetOnHeal:SetSize(20, 20)
+    targetOnHeal:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -196)
     page.targetOnHeal = targetOnHeal
-    addon.Label(page, "Target player on healing clicks", nil, 27, -202)
-    addon.Tooltip(targetOnHeal, "Target player on healing clicks",
-        "Keep the clicked unit selected after attempting a supported friendly cast. Changes in combat apply when combat ends.")
+    addon.Label(page, "Auto-target player on all bar clicks (living & dead)", nil, 25, -200)
+    addon.Tooltip(targetOnHeal, "Auto-target player on all bar clicks",
+        "ON: Every click (Left, Right, Middle, Shift/Ctrl/Alt) ALWAYS selects the clicked player — living OR dead, in combat OR out of combat. OFF: Casts at the bar while keeping your current target. Changes apply after combat.")
     targetOnHeal:SetScript("OnClick", function(self)
         local enabled = self:GetChecked() == true
         addon.db.targetOnHeal = enabled
         local applied = addon.SaveSpellSets({})
-        local message = "Mouse targeting saved."
-        if applied then
-            message = message .. (enabled and " Healing clicks select the player you heal."
-                or " Healing clicks keep your current target.")
-        end
+        if addon.RefreshMainTargetButton then addon.RefreshMainTargetButton() end
+        local message = enabled and "Auto-Target ON: every bar click selects living or dead players."
+            or "No Auto-Target: bar clicks keep your current target."
         addon.ConfirmBindingSave(page.errorText, message, applied)
     end)
-    addon.Label(page, "Use None to turn off the default Left-click selection.", nil, 0, -226, addon.color.dim)
+
+    local emergencyAuto = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
+    emergencyAuto:SetSize(20, 20)
+    emergencyAuto:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -218)
+    page.emergencyAutoTarget = emergencyAuto
+    addon.Label(page, "Auto-target wounded ally on Emergency heal", nil, 25, -222)
+    addon.Tooltip(emergencyAuto, "Auto-target wounded ally on Emergency heal",
+        "ON: Outside combat, Emergency automatically picks the lowest-health ally in range when you have no friendly mouseover. OFF: Uses only mouseover or your current target.")
+    emergencyAuto:SetScript("OnClick", function(self)
+        local enabled = self:GetChecked() == true
+        addon.db.emergencyAutoTarget = enabled
+        addon.RefreshHealingAutomation()
+        if addon.RefreshHealingLoadout then addon.RefreshHealingLoadout() end
+        page.errorText:SetText(enabled and "Emergency auto-target enabled." or "Emergency auto-target disabled.")
+    end)
+
+    local targetOnAlert = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
+    targetOnAlert:SetSize(20, 20)
+    targetOnAlert:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -240)
+    page.targetOnAlert = targetOnAlert
+    addon.Label(page, "Auto-target player on ! / Notify range alerts", nil, 25, -244)
+    addon.Tooltip(targetOnAlert, "Auto-target player on ! / Notify range alerts",
+        "OFF (recommended): Clicking ! or Notify alerts the teammate without changing your current tank/boss target. ON: Also selects that teammate when alerting them.")
+    targetOnAlert:SetScript("OnClick", function(self)
+        local enabled = self:GetChecked() == true
+        if addon.SetTargetOnAlert then addon.SetTargetOnAlert(enabled) end
+        page.errorText:SetText(enabled and "Range alert clicks will target the alerted player."
+            or "No Auto-Target on ! / Notify: your current target stays locked.")
+    end)
+
+    local smartRez = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
+    smartRez:SetSize(20, 20)
+    smartRez:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -262)
+    page.smartResurrect = smartRez
+    addon.Label(page, "Smart resurrection on dead bars (combat Brez & OOC rez)", nil, 25, -266)
+    addon.Tooltip(smartRez, "Smart resurrection on dead bars",
+        "Clicking a Dead teammate's bar with a friendly heal click automatically casts your Battle Rez in combat (Intercession, Rebirth, Raise Ally, Soulstone) or your class Resurrection out of combat, without affecting living heals.")
+    smartRez:SetScript("OnClick", function(self)
+        local enabled = self:GetChecked() == true
+        addon.db.smartResurrect = enabled
+        local applied = addon.SaveSpellSets({})
+        local msg = enabled and "Smart resurrection enabled for dead player bars." or "Smart resurrection disabled."
+        addon.ConfirmBindingSave(page.errorText, msg, applied)
+    end)
+
+    local allOn = addon.Button(page, "All Auto-Target On", 122, 22)
+    allOn:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -289)
+    addon.Tooltip(allOn, "All Auto-Target On", "Enable auto-targeting for all bar clicks, Emergency heal, and ! / Notify alerts.")
+    allOn:SetScript("OnClick", function()
+        addon.db.targetOnHeal = true
+        addon.db.emergencyAutoTarget = true
+        if addon.SetTargetOnAlert then addon.SetTargetOnAlert(true) end
+        local applied = addon.SaveSpellSets({})
+        addon.RefreshHealingAutomation()
+        if addon.RefreshHealingLoadout then addon.RefreshHealingLoadout() end
+        Refresh()
+        addon.ConfirmBindingSave(page.errorText, "All Auto-Target switches turned ON.", applied)
+    end)
+
+    local allOff = addon.Button(page, "All Auto-Target Off", 122, 22)
+    allOff:SetPoint("LEFT", allOn, "RIGHT", 6, 0)
+    addon.Tooltip(allOff, "All Auto-Target Off", "Turn OFF all auto-targeting so bar clicks, Emergency heal, and ! / Notify alerts never change your target.")
+    allOff:SetScript("OnClick", function()
+        addon.db.targetOnHeal = false
+        addon.db.emergencyAutoTarget = false
+        if addon.SetTargetOnAlert then addon.SetTargetOnAlert(false) end
+        local applied = addon.SaveSpellSets({})
+        addon.RefreshHealingAutomation()
+        if addon.RefreshHealingLoadout then addon.RefreshHealingLoadout() end
+        Refresh()
+        addon.ConfirmBindingSave(page.errorText, "All Auto-Target switches turned OFF (No Auto-Target).", applied)
+    end)
+
     local all = addon.Button(page, "All click combinations", 144, 22)
-    all:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -247)
+    all:SetPoint("LEFT", allOff, "RIGHT", 6, 0)
     all:SetScript("OnClick", addon.OpenSpellOptions)
-    page.errorText = addon.Label(page, "", nil, 0, -280, addon.color.accent)
+    page.errorText = addon.Label(page, "", nil, 0, -318, addon.color.accent)
     page.errorText:SetWidth(444)
     page.errorText:SetWordWrap(true)
     page.errorText:SetJustifyH("LEFT")
@@ -1141,6 +1467,9 @@ function addon.BuildMouseSettings(page)
     defaults:SetPoint("BOTTOMLEFT", page, "BOTTOMLEFT")
     defaults:SetScript("OnClick", function()
         addon.db.targetOnHeal = true
+        addon.db.emergencyAutoTarget = true
+        addon.db.smartResurrect = false
+        if addon.SetTargetOnAlert then addon.SetTargetOnAlert(false) end
         local applied = addon.SaveSpellSets({ mouse = false, emergency = false })
         Refresh()
         if syncSpellFields then syncSpellFields({ ["1"] = true, ["3"] = true, ["alt-2"] = true }) end
@@ -1153,7 +1482,25 @@ function addon.BuildMouseSettings(page)
         for _, field in pairs(page.fields) do field:ClearFocus() end
     end)
     refreshMouseSettings = Refresh
+    addon.RefreshMouseAutoTargetUI = Refresh
     return Refresh
+end
+
+function addon.ToggleMainAutoTarget()
+    if type(addon.db) ~= "table" then return end
+    local enabled = not (addon.db.targetOnHeal == true)
+    addon.db.targetOnHeal = enabled
+    addon.db.emergencyAutoTarget = enabled
+    local applied = addon.SaveSpellSets({})
+    if addon.RefreshHealingLoadout then addon.RefreshHealingLoadout() end
+    if addon.RefreshMouseAutoTargetUI then addon.RefreshMouseAutoTargetUI() end
+    if addon.RefreshMainTargetButton then addon.RefreshMainTargetButton() end
+    if addon.SaveCharacterSnapshot then addon.SaveCharacterSnapshot() end
+    local msg = enabled
+        and (applied and "Auto-Target ON: bar clicks select living & dead players." or "Auto-Target ON saved — active when combat ends.")
+        or (applied and "Auto-Target OFF (No Auto-Target): bar clicks keep your current target." or "Auto-Target OFF saved — active when combat ends.")
+    addon.Print(msg)
+    return enabled, applied, msg
 end
 
 function addon.BuildSpellIconSettings(page)
@@ -1279,23 +1626,26 @@ local function ClickActionText(action, showID)
     if action.type == "target" then return showID and "Select player (/target)" or "Select player" end
     if action.disabled then return "No action" end
     local name = showID and addon.SpellDisplay(action.spell) or addon.SpellText(action.spell)
-    return name and action.targetCast and (name .. " + target") or name
+    return name and action.targetCast and action.targetCast.target and (name .. " + target") or name
 end
 
 function addon.BuildPracticeSettings(page)
     addon.Label(page, "Practice healing clicks", "GameFontHighlightLarge", 0, 0, addon.color.accent)
-    addon.Label(page, "Click the practice bar with any mouse button and modifiers.", nil, 0, -29, addon.color.dim)
-    local practice = addon.Button(page, "Practice target", 424, 48)
-    practice:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -53)
+    local help = addon.Label(page, "Click directly on the wide horizontal Practice target bar below (not on a real player) using any mouse button, side button, or Shift/Ctrl/Alt modifier. Preview only — no spells are cast.", nil, 0, -24, addon.color.dim)
+    help:SetWidth(494)
+    help:SetWordWrap(true)
+    help:SetJustifyH("LEFT")
+    local practice = addon.Button(page, "Practice target  (click here with mouse + Shift / Ctrl / Alt)", 486, 48)
+    practice:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -60)
     practice:RegisterForClicks("AnyUp")
     local sample = addon.AddPracticeVitals(practice)
     local nextSample = addon.Button(page, "Sample cues", 104, 24)
     nextSample:SetPoint("TOPRIGHT", page, "TOPRIGHT", -18, 0)
     nextSample:SetScript("OnClick", function() sample(true) end)
     addon.Tooltip(nextSample, "Sample cues", "Cycle through example shields, healing absorbs, incoming heals, and critical health.")
-    local gesture = addon.Label(page, "", nil, 0, -112, addon.color.dim)
-    local result = addon.Label(page, "", "GameFontHighlight", 0, -129, addon.color.accent)
-    result:SetWidth(424)
+    local gesture = addon.Label(page, "", nil, 0, -118, addon.color.dim)
+    local result = addon.Label(page, "", "GameFontHighlight", 0, -135, addon.color.accent)
+    result:SetWidth(486)
     result:SetJustifyH("LEFT")
     result:SetWordWrap(false)
     local lastPrefix, lastButton
@@ -1316,7 +1666,7 @@ function addon.BuildPracticeSettings(page)
         if lastButton then result:SetText("Preview  " .. Action(lastPrefix, lastButton)) end
     end
     for index, choice in ipairs(captions) do
-        local y = -158 - (index - 1) * 18
+        local y = -164 - (index - 1) * 19
         addon.Label(page, choice[3], nil, 0, y, addon.color.dim)
         shown[index] = addon.Label(page, "", nil, 156, y, addon.color.text)
     end
@@ -1379,15 +1729,21 @@ end
 
 local function PaintRow(row)
     local appearance = addon.db.appearance
-    local color
-    if appearance.classColors and RAID_CLASS_COLORS then
-        local _, class = UnitClass(row.unit)
-        if not (issecretvalue and issecretvalue(class)) then color = RAID_CLASS_COLORS[class] end
-    end
-    if color then
-        row.health:SetStatusBarColor(color.r * 0.62, color.g * 0.62, color.b * 0.62, 1)
+    if row.unitCondition == "Dead" or row.unitCondition == "Ghost" then
+        row.health:SetStatusBarColor(0.18, 0.12, 0.14, 1)
+    elseif row.unitCondition == "Offline" then
+        row.health:SetStatusBarColor(0.14, 0.16, 0.18, 1)
     else
-        row.health:SetStatusBarColor(unpack(addon.healthColors[appearance.palette]))
+        local color
+        if appearance.classColors and RAID_CLASS_COLORS then
+            local _, class = UnitClass(row.unit)
+            if not (issecretvalue and issecretvalue(class)) then color = RAID_CLASS_COLORS[class] end
+        end
+        if color then
+            row.health:SetStatusBarColor(color.r * 0.62, color.g * 0.62, color.b * 0.62, 1)
+        else
+            row.health:SetStatusBarColor(unpack(addon.healthColors[appearance.palette]))
+        end
     end
     row.amount:SetShown(appearance.healthAmount and not row.unitCondition)
     row.percent:SetShown(appearance.healthText and not row.unitCondition)
@@ -1409,13 +1765,26 @@ local function RefreshUnitCondition(row)
     if row.unitCondition == condition then return end
     row.unitCondition = condition
     row.status:SetText(condition or "")
+    if condition == "Dead" or condition == "Ghost" then
+        row.status:SetTextColor(1, 0.44, 0.42, 1)
+        row.critical:SetAlpha(0)
+        row.wasCritical = false
+        row.cleanse:SetAlpha(0)
+        row.wasCleanseVisible = false
+        row.health:SetAlpha(1)
+        if addon.RefreshThreatCue then addon.RefreshThreatCue(row) end
+    else
+        row.status:SetTextColor(unpack(addon.color.dim))
+    end
     row.status:SetShown(condition ~= nil)
     row.amount:SetShown(not condition and addon.db.appearance.healthAmount)
     row.percent:SetShown(not condition and addon.db.appearance.healthText)
+    PaintRow(row)
 end
 
 local function UpdateHealth(row, includeMaximum)
     local appearance = addon.db.appearance
+    RefreshUnitCondition(row)
     local amount = UnitHealth(row.unit)
     if includeMaximum then
         local maximum = UnitHealthMax(row.unit)
@@ -1427,14 +1796,26 @@ local function UpdateHealth(row, includeMaximum)
     if readable and not includeMaximum and row.readableHealth == amount then return end
     row.readableHealth = readable and amount or nil
     row.health:SetValue(amount)
+    local isDown = row.unitCondition == "Dead" or row.unitCondition == "Ghost" or row.unitCondition == "Offline"
     local maximum = row.readableMaximum
-    local fraction = readable and maximum and maximum > 0 and amount / maximum
-    if fraction then
-        row.critical:SetAlpha(fraction > 0 and fraction < criticalHealth and 1 or 0)
+    local fraction = (not isDown) and readable and maximum and maximum > 0 and amount / maximum
+    if isDown then
+        row.critical:SetAlpha(0)
+        row.wasCritical = false
+    elseif fraction then
+        local isCrit = fraction > 0 and fraction < criticalHealth
+        row.critical:SetAlpha(isCrit and 1 or 0)
+        if isCrit and not row.wasCritical and ResolveUnitRole(row.unit) == "TANK" then
+            if addon.PlayLowHealthCue then addon.PlayLowHealthCue() end
+        end
+        row.wasCritical = isCrit
     elseif criticalCurve then
-        local color = UnitHealthPercent(row.unit, false, criticalCurve)
-        if color then row.critical:SetAlpha(select(4, color:GetRGBA()))
-        else row.critical:SetAlpha(0) end
+        local ok, color = pcall(UnitHealthPercent, row.unit, false, criticalCurve)
+        if ok and not isSecret(color) and color and color.GetRGBA then
+            row.critical:SetAlpha(select(4, color:GetRGBA()))
+        else
+            row.critical:SetAlpha(0)
+        end
     else
         row.critical:SetAlpha(0)
     end
@@ -1486,6 +1867,10 @@ local function PaintCleanse(row)
             end
         end
     end
+    if visible and not row.wasCleanseVisible then
+        if addon.PlayDispelCue then addon.PlayDispelCue() end
+    end
+    row.wasCleanseVisible = visible
     row.cleanse:SetAlpha(visible and 1 or 0)
 end
 
@@ -1511,21 +1896,29 @@ local function QueueCleanse(row)
 end
 
 function addon.RefreshCleanseCues()
-    local enabled = addon.db.appearance.cleanseCue and C_UnitAuras and C_UnitAuras.GetUnitAuras ~= nil
-    if not healingEvents or enabled == cleanseEnabled then return end
-    cleanseEnabled = enabled
-    if enabled then
+    local wantCleanse = addon.db.appearance.cleanseCue and C_UnitAuras and C_UnitAuras.GetUnitAuras ~= nil
+    local wantHots = addon.db.appearance.hotPips == true
+    cleanseEnabled = wantCleanse
+    if not healingEvents then return end
+    if wantCleanse or wantHots then
         healingEvents:RegisterEvent("UNIT_AURA")
+    else
+        healingEvents:UnregisterEvent("UNIT_AURA")
+    end
+    if wantCleanse then
         for _, row in pairs(rows) do
             if row:IsVisible() then QueueCleanse(row) end
         end
         if raidSelfRow and raidSelfRow:IsVisible() then QueueCleanse(raidSelfRow) end
     else
-        healingEvents:UnregisterEvent("UNIT_AURA")
         wipe(cleanseRows)
-        for _, row in pairs(rows) do row.cleanse:SetAlpha(0) end
-        if raidSelfRow then raidSelfRow.cleanse:SetAlpha(0) end
+        for _, row in pairs(rows) do row.cleanse:SetAlpha(0); row.wasCleanseVisible = false end
+        if raidSelfRow then raidSelfRow.cleanse:SetAlpha(0); raidSelfRow.wasCleanseVisible = false end
     end
+    for _, row in pairs(rows) do
+        if addon.RefreshHotPips then addon.RefreshHotPips(row) end
+    end
+    if raidSelfRow and addon.RefreshHotPips then addon.RefreshHotPips(raidSelfRow) end
 end
 
 function addon.RefreshHealingIndicatorOptions()
@@ -1541,7 +1934,8 @@ local function RefreshRow(row)
     PaintRow(row)
     RefreshUnitCondition(row)
     addon.RefreshThreatCue(row)
-    row.unitLabel:SetText((UnitName(row.unit)))
+    local rawName = UnitName(row.unit)
+    row.unitLabel:SetText(rawName or "")
     local isOwnUnit = row.unit == "player"
     if not isOwnUnit and UnitIsUnit then
         local same = UnitIsUnit(row.unit, "player")
@@ -1626,6 +2020,7 @@ local function RefreshRow(row)
     healthRows[row] = nil
     UpdateHealth(row, true)
     QueueCleanse(row)
+    if addon.RefreshHotPips then addon.RefreshHotPips(row) end
 end
 
 local function MakeRow(panel, unit, label, width, raid)
@@ -1650,6 +2045,7 @@ local function MakeRow(panel, unit, label, width, raid)
     addon.AttachRowHealthCues(row)
     addon.TrackPrivateAuraRow(row, raid)
     addon.AttachThreatCue(row)
+    if addon.AttachHotPips then addon.AttachHotPips(row) end
     local party = unit:match("^party") ~= nil
     local name = addon.Label(health, "", raid and "GameFontHighlightSmall" or "GameFontHighlight", 0, 0)
     name:ClearAllPoints()
@@ -1732,6 +2128,17 @@ local function MakeRow(panel, unit, label, width, raid)
     row.cleanse:SetWidth(3)
     row.cleanse:SetColorTexture(0.54, 0.78, 0.93, 0.9)
     row.cleanse:SetAlpha(0)
+    if unit ~= "pet" then
+        local readyIcon = health:CreateTexture(nil, "OVERLAY", nil, 5)
+        readyIcon:SetSize(raid and 13 or 15, raid and 13 or 15)
+        if raid then
+            readyIcon:SetPoint("RIGHT", health, "RIGHT", -20, -2)
+        else
+            readyIcon:SetPoint("LEFT", health, "LEFT", 44, 0)
+        end
+        readyIcon:Hide()
+        row.readyIcon = readyIcon
+    end
     local outline = {}
     for index, anchors in ipairs(outlineAnchors) do
         local edge = health:CreateTexture(nil, "OVERLAY", nil, 1)
@@ -1958,15 +2365,54 @@ function addon.BuildHealing(panel)
     addon.TryRegisterEvent(events, "INSTANCE_GROUP_SIZE_CHANGED")
     addon.TryRegisterEvent(events, "RAID_ROSTER_UPDATE")
     addon.TryRegisterEvent(events, "MODIFIER_STATE_CHANGED")
-    local rosterRefreshQueued, delayedRoleRefresh
+    addon.TryRegisterEvent(events, "READY_CHECK")
+    addon.TryRegisterEvent(events, "READY_CHECK_CONFIRM")
+    addon.TryRegisterEvent(events, "READY_CHECK_FINISHED")
+    local readyCheckGen = 0
+    local function ApplyReadyIcon(row)
+        if not row or not row.readyIcon or not GetReadyCheckStatus then return end
+        local ok, state = pcall(GetReadyCheckStatus, row.unit)
+        if not ok or isSecret(state) or not state then
+            row.readyIcon:Hide()
+            return
+        end
+        if state == "ready" then
+            row.readyIcon:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
+            row.readyIcon:Show()
+        elseif state == "notready" then
+            row.readyIcon:SetTexture("Interface\\RaidFrame\\ReadyCheck-NotReady")
+            row.readyIcon:Show()
+        elseif state == "waiting" then
+            row.readyIcon:SetTexture("Interface\\RaidFrame\\ReadyCheck-Waiting")
+            row.readyIcon:Show()
+        else
+            row.readyIcon:Hide()
+        end
+    end
+    local function ClearReadyIcons()
+        for _, row in pairs(rows) do
+            if row.readyIcon then row.readyIcon:Hide() end
+        end
+        if raidSelfRow and raidSelfRow.readyIcon then raidSelfRow.readyIcon:Hide() end
+    end
+    local function RefreshAllReadyIcons()
+        for _, row in pairs(rows) do
+            if row:IsVisible() then ApplyReadyIcon(row) end
+        end
+        if raidSelfRow and raidSelfRow:IsVisible() then ApplyReadyIcon(raidSelfRow) end
+    end
+    local rosterRefreshQueued, delayedRoleRefresh, wasInRaid, combatRaidJoinPending
+    wasInRaid = addon.InAnyRaid and addon.InAnyRaid() or false
     local function HandleRowEvent(row, event, unit)
         if not row or not row:IsVisible() then return end
         if event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" then
             QueueHealth(row, event == "UNIT_MAXHEALTH")
         elseif event == "UNIT_NAME_UPDATE" then
-            row.unitLabel:SetText((UnitName(unit)))
+            local rawName = UnitName(unit)
+            row.unitLabel:SetText(rawName or "")
         elseif event == "UNIT_AURA" then
             QueueCleanse(row)
+            if addon.RefreshHotPips then addon.RefreshHotPips(row) end
         elseif event == "UNIT_CONNECTION" or event == "UNIT_FLAGS" then
             RefreshUnitCondition(row)
         elseif event == "UNIT_THREAT_SITUATION_UPDATE" then
@@ -1976,16 +2422,42 @@ function addon.BuildHealing(panel)
         end
     end
     events:SetScript("OnEvent", function(_, event, unit)
-        if event == "MODIFIER_STATE_CHANGED" then
+        if event == "READY_CHECK" or event == "READY_CHECK_CONFIRM" then
+            readyCheckGen = readyCheckGen + 1
+            RefreshAllReadyIcons()
+        elseif event == "READY_CHECK_FINISHED" then
+            readyCheckGen = readyCheckGen + 1
+            local token = readyCheckGen
+            RefreshAllReadyIcons()
+            C_Timer.After(8, function()
+                if readyCheckGen == token then ClearReadyIcons() end
+            end)
+        elseif event == "MODIFIER_STATE_CHANGED" then
             RefreshHoveredClickTooltip()
         elseif event == "PLAYER_REGEN_DISABLED" then
             addon.ClearHealingTooltip()
         elseif event == "PLAYER_REGEN_ENABLED" then
-            if pendingPriority then addon.RefreshHealingPriorities() end
+            if pendingPriority or combatRaidJoinPending then
+                combatRaidJoinPending = nil
+                addon.RefreshHealingPriorities()
+                addon.RefreshHealingAppearance()
+                if addon.ResizePanel then addon.ResizePanel() end
+                if addon.ShowPanelStatusNotice and addon.InAnyRaid() then
+                    addon.ShowPanelStatusNotice("Full Raid view active.", 4)
+                end
+            end
         elseif event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ENTERING_WORLD"
             or event == "PLAYER_ROLES_ASSIGNED" or event == "ROLE_CHANGED_INFORM"
             or event == "LFG_ROLE_UPDATE" or event == "INSTANCE_GROUP_SIZE_CHANGED"
             or event == "RAID_ROSTER_UPDATE" then
+            local nowRaid = addon.InAnyRaid and addon.InAnyRaid() or false
+            if nowRaid and not wasInRaid and InCombatLockdown() then
+                combatRaidJoinPending = true
+                if addon.ShowPanelStatusNotice then
+                    addon.ShowPanelStatusNotice("Joined raid in combat — full Raid view will open when combat ends", 15)
+                end
+            end
+            wasInRaid = nowRaid
             if not rosterRefreshQueued then
                 rosterRefreshQueued = true
                 C_Timer.After(0, function()

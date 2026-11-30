@@ -210,8 +210,11 @@ local function AppendKnown(ids, list, seen)
     end
 end
 
-local function AutoSpells(class, spec, mode, forever)
+local function AutoSpells(class, spec, mode, forever, usedNames)
     local list, seen, result = {}, {}, {}
+    if usedNames then
+        for n in pairs(usedNames) do seen[n] = true end
+    end
     local preferred = forever and foreverPresets[class] or specializations[spec]
     local common = candidates[class]
     AppendKnown(preferred and preferred[mode], list, seen)
@@ -221,6 +224,7 @@ local function AutoSpells(class, spec, mode, forever)
     end
     for index, slot in ipairs(addon.healSlots) do
         result[slot.key] = list[index]
+        if usedNames and list[index] then usedNames[list[index]] = true end
     end
     return result
 end
@@ -295,6 +299,16 @@ function addon.RefreshProfiles()
     local preferred = forever and foreverPresets[class] or specializations[activeSpec]
     local catalog = addon.KnownHealingSpells(class, activeSpec, available, preferred, candidates[class], forever)
     local ranked = forever or addon.IsRankedClassic()
+    local usedAutoNames = {}
+    local usedAutoIDs = {}
+    automatic.mouse = { middle = addon.preferredDispel }
+    if not catalog and addon.preferredDispel then
+        local dispInfo = ActiveSpellInfo(addon.preferredDispel)
+        if dispInfo then
+            if dispInfo.name then usedAutoNames[dispInfo.name] = true end
+            if dispInfo.spellID then usedAutoIDs[dispInfo.spellID] = true end
+        end
+    end
     for _, mode in ipairs(addon.healModes) do
         if catalog then
             automatic[mode] = {}
@@ -303,7 +317,7 @@ function addon.RefreshProfiles()
                 if id then automatic[mode][slot.key] = Spell.GetSpellName(id) end
             end
         else
-            automatic[mode] = AutoSpells(class, activeSpec, mode, forever)
+            automatic[mode] = AutoSpells(class, activeSpec, mode, forever, usedAutoNames)
         end
         local manual = saved[mode]
         if type(manual) == "table" then
@@ -317,8 +331,16 @@ function addon.RefreshProfiles()
         else
             effective[mode] = UseClickDefaults(mode) and automatic[mode] or {}
         end
+        if not catalog then
+            for _, slot in ipairs(addon.healSlots) do
+                local info = ActiveSpellInfo(effective[mode][slot.key])
+                if info then
+                    if info.name then usedAutoNames[info.name] = true end
+                    if info.spellID then usedAutoIDs[info.spellID] = true end
+                end
+            end
+        end
     end
-    automatic.mouse = { middle = addon.preferredDispel }
     local recommended, seen = {}, {}
     if class == "PRIEST" and not forever and not addon.IsClassic() then
         AppendKnown(priestEmergency[activeSpec], recommended, seen)
@@ -341,7 +363,16 @@ function addon.RefreshProfiles()
     else
         effective.mouse = UseClickDefaults("mouse") and automatic.mouse or {}
     end
-    automatic.extra = addon.SuggestedUtilitySpells()
+    if not catalog then
+        for _, key in ipairs({ "left", "middle" }) do
+            local info = ActiveSpellInfo(effective.mouse[key])
+            if info then
+                if info.name then usedAutoNames[info.name] = true end
+                if info.spellID then usedAutoIDs[info.spellID] = true end
+            end
+        end
+    end
+    automatic.extra = addon.SuggestedUtilitySpells(not catalog and usedAutoIDs or nil, not catalog and usedAutoNames or nil)
     if type(saved.extra) == "table" then
         effective.extra = {}
         for _, key in ipairs(addon.extraKeys) do
@@ -587,7 +618,7 @@ function addon.CanEmergencyTargetAlly(style)
 end
 
 function addon.SpellMacro(spell, friendlyOnly, emergencyUnit)
-    if spell == addon.targetClick then return "/target [@mouseover,exists]" end
+    if spell == addon.targetClick then return "/target [@mouseover,exists] mouseover" end
     local name = addon.SpellText(spell)
     if not name then return end
     local style = addon.SpellStyle(spell)
@@ -596,7 +627,14 @@ function addon.SpellMacro(spell, friendlyOnly, emergencyUnit)
         if emergencyUnit then target = target .. "[nocombat,@" .. emergencyUnit .. ",help,nodead]" end
         target = target .. "[@target,help,nodead]"
         local macro = "/cast " .. target .. " " .. name
-        if addon.db.targetOnHeal then macro = macro .. "\n/target " .. target end
+        if addon.db.targetOnHeal then
+            local tclauses = { "[@mouseover,help,nodead] mouseover" }
+            if emergencyUnit then
+                tclauses[#tclauses + 1] = "[nocombat,@" .. emergencyUnit .. ",help,nodead] " .. emergencyUnit
+            end
+            tclauses[#tclauses + 1] = "[@target,help,nodead] target"
+            macro = "/target " .. table.concat(tclauses, "; ") .. "\n" .. macro
+        end
         return macro
     end
     if style == "enemy" then
@@ -607,6 +645,8 @@ function addon.SpellMacro(spell, friendlyOnly, emergencyUnit)
         return "/cast [@pet,exists,nodead] " .. name
     elseif style == "resurrect" then
         return "/cast [@mouseover,help,dead][@target,help,dead] " .. name
+    elseif style == "friendly_any" then
+        return "/cast [@mouseover,help][@target,help][@player] " .. name
     elseif style == "standalone" then
         return "/cast " .. name
     elseif style == "dual" then

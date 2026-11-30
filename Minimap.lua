@@ -3,6 +3,92 @@ local _, addon = ...
 local button, signal, signalVisible
 local defaultAngle = -0.38
 local dragging, dragElapsed
+local minimapEmblems = {
+    radiant = {
+        texture = "Interface\\AddOns\\TriageAegisBeacon\\Media\\MinimapIcon",
+        bg = { 0.05, 0.14, 0.36, 0.95 },
+        border = { 0.92, 0.76, 0.34, 0.95 },
+        tint = { 1, 1, 1 },
+        desat = false,
+        borderSize = 1,
+        inset = 1,
+    },
+    slate = {
+        texture = "Interface\\AddOns\\TriageAegisBeacon\\Media\\MinimapIcon",
+        bg = { 0.04, 0.11, 0.14, 0.98 },
+        border = { 0.45, 0.92, 0.86, 1.0 },
+        tint = { 0.62, 0.92, 0.90 },
+        desat = true,
+        borderSize = 2,
+        inset = 2,
+    },
+    aegis = {
+        texture = "Interface\\Icons\\INV_Shield_06",
+        bg = { 0.08, 0.12, 0.16, 0.96 },
+        border = { 0.95, 0.78, 0.32, 1.0 },
+        tint = { 1, 0.96, 0.86 },
+        desat = false,
+        borderSize = 2,
+        inset = 2,
+    },
+    beacon = {
+        texture = "Interface\\Icons\\Ability_Paladin_BeaconofLight",
+        bg = { 0.07, 0.12, 0.22, 0.96 },
+        border = { 0.98, 0.86, 0.42, 1.0 },
+        tint = { 1, 0.98, 0.90 },
+        desat = false,
+        borderSize = 2,
+        inset = 2,
+    },
+    star = {
+        texture = "Interface\\Icons\\Spell_Holy_HolyNova",
+        bg = { 0.06, 0.13, 0.34, 0.96 },
+        border = { 0.56, 0.86, 1.0, 1.0 },
+        tint = { 0.88, 0.95, 1.0 },
+        desat = false,
+        borderSize = 2,
+        inset = 2,
+    },
+}
+
+local function ApplyMinimapStyle(previewEmblem, previewSize)
+    if not button or InCombatLockdown() then return end
+    local app = addon.db and addon.db.appearance
+    local size = previewSize or (app and app.minimapSize) or 28
+    if size ~= 22 and size ~= 28 and size ~= 32 then size = 28 end
+    button:SetSize(size, size)
+    local styleKey = previewEmblem or (app and app.minimapEmblem) or "radiant"
+    local style = minimapEmblems[styleKey] or minimapEmblems.radiant
+    button.activeTint = style.tint or { 1, 1, 1 }
+    local inset = style.inset or 1
+    local bSize = style.borderSize or 1
+    if button.bg then button.bg:SetColorTexture(unpack(style.bg)) end
+    if button.icon then
+        button.icon:ClearAllPoints()
+        button.icon:SetPoint("TOPLEFT", button, "TOPLEFT", inset, -inset)
+        button.icon:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -inset, inset)
+        button.icon:SetTexture(style.texture)
+        if button.icon.SetDesaturated then
+            button.icon:SetDesaturated(style.desat == true)
+        end
+        button.icon:SetVertexColor(unpack(button.activeTint))
+        if style.texture:find("Interface\\Icons\\", 1, true) then
+            button.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        else
+            button.icon:SetTexCoord(0, 1, 0, 1)
+        end
+    end
+    if button.borders then
+        for idx, b in ipairs(button.borders) do
+            b:SetColorTexture(unpack(style.border))
+            if idx <= 2 then b:SetHeight(bSize) else b:SetWidth(bSize) end
+        end
+    end
+end
+
+function addon.PreviewMinimapStyle(emblem, size)
+    ApplyMinimapStyle(emblem, size)
+end
 
 local function PositionButton()
     if InCombatLockdown() then return end
@@ -23,6 +109,7 @@ end
 function addon.UpdateMinimap()
     if button and not InCombatLockdown() then
         if not dragging then button:SetAttribute("triage-dragging", nil) end
+        ApplyMinimapStyle()
         PositionButton()
         button:SetShown(addon.db.appearance.minimap and Minimap:IsVisible())
     end
@@ -96,6 +183,7 @@ function addon.BuildMinimap()
     local bg = button:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints(button)
     bg:SetColorTexture(0.05, 0.14, 0.36, 0.95)
+    button.bg = bg
 
     local icon = button:CreateTexture(nil, "ARTWORK")
     icon:SetPoint("TOPLEFT", button, "TOPLEFT", 1, -1)
@@ -123,6 +211,7 @@ function addon.BuildMinimap()
     borderRight:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 0, 0)
     borderRight:SetWidth(1)
     borderRight:SetColorTexture(0.92, 0.76, 0.34, 0.95)
+    button.borders = { borderTop, borderBottom, borderLeft, borderRight }
 
     local highlight = button:CreateTexture(nil, "HIGHLIGHT")
     highlight:SetAllPoints(button)
@@ -131,13 +220,16 @@ function addon.BuildMinimap()
     button:SetHighlightTexture(highlight)
 
     button:HookScript("OnMouseDown", function(self)
-        self.icon:SetVertexColor(0.82, 0.82, 0.82)
+        local t = self.activeTint or { 1, 1, 1 }
+        self.icon:SetVertexColor(t[1] * 0.82, t[2] * 0.82, t[3] * 0.82)
     end)
     button:HookScript("OnMouseUp", function(self)
-        self.icon:SetVertexColor(1, 1, 1)
+        local t = self.activeTint or { 1, 1, 1 }
+        self.icon:SetVertexColor(t[1], t[2], t[3])
     end)
     button:HookScript("OnHide", function(self)
-        self.icon:SetVertexColor(1, 1, 1)
+        local t = self.activeTint or { 1, 1, 1 }
+        self.icon:SetVertexColor(t[1], t[2], t[3])
     end)
 
     addon.BindPanelButton(button, "toggle", true)

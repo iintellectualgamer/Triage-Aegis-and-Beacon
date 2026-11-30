@@ -1,3 +1,137 @@
+TRIAGE - AEGIS & BEACON — MASTER USER MANUAL (RELEASE 0.2.0 / BUILD 29)
+================================================================================
+
+0000B. UPDATE 0.2.0 / BUILD 29 RELEASE ADDENDUM (21 LIVE VIDEO QA FIXES)
+--------------------------------------------------------------------------------
+1. Row 3 Button Layout & Raid Bar "Far" Pill Alignment (RangeAlerts.lua, CombatPanel.lua):
+   - Fixed Row 3 overlap on the 456px Party/Markers view using exact combat-proof widths (78 + 104 + 78 + 56 + 92 with 4px gaps = 424px) and clamped labels so Target: On never collides with Map + chat and Mark healer is never crowded; status line width scales cleanly between 456px and 553px.
+   - Repositioned the Raid bar "Far" pill with a high-contrast dark backing cleanly to the upper-right beside ! so it never overlaps bottom HP / % readouts.
+2. Zero Double-Sends & Zero Combat Blocked-AddOn Warnings (RangeAlerts.lua):
+   - Pre-armed SecureActionButtonTemplate Notify / ! clicks no longer fall through into a second Lua PostClick chat or ping call (eliminating same-second duplicate alerts in open-world/trash combat and "Interface action failed / That action is blocked because of an AddOn" warnings during raid combat).
+   - Strictly gated PostClick side effects, native pings, and Auto: On sends behind InCombatLockdown() and C_ChatInfo.InChatMessagingLockdown().
+3. Full 13-Channel Right-Click Menu, Tooltip Hide & Batched Auto-Notify (RangeAlerts.lua):
+   - Always shows all 13 chatbox options on Right-click on BOTH Map + chat ("Whisper target (/w)") and Party Notify / Raid ! ("Whisper this player (/w)").
+   - Calls GameTooltip:Hide() immediately on menu open so button tooltips never cover the top of the dropdown.
+   - Preserves clicked player names on all non-whisper channels out of combat, labels combat-lockdown rules clearly, and opens a pre-filled named Copy draft popup whenever a lockdown-blocked channel (e.g., /s, /y, /g) is chosen mid-combat.
+   - Adds UnitName fallback in Recipient(), batches multiple simultaneous out-of-range teammates into ONE named group-chat announcement, and enforces the 30-second shared group-chat throttle and 2-second manual double-click guard.
+4. Minimap Style Differentiation & Live Preview (Minimap.lua, Settings.lua):
+   - All 5 minimap styles (Radiant official crest default, Slate cool silver-teal frame, Aegis, Beacon, and Star) are now unmistakably distinct on the 28x28 square button, with instant live preview when clicking styles or sizes in Settings > Appearance.
+5. Solo Self Role Badge, Active Auto-Keys & Non-Healer DPS Polish (Healing.lua, Settings.lua, Profiles.lua, Utility.lua):
+   - Hardened solo and open-world Self bar role badge fallback via GetSpecializationRole / GetSpecializationInfo whenever Show party & raid roles is enabled.
+   - Settings > Keybinds (all 6 heal rows + Emergency) and Settings > Healing loadout now display active temporary Auto-keys as "Alt-1 (Auto)" in teal whenever no manual Blizzard keybind overrides that slot.
+   - Settings > Healing loadout automatically displays all active click-cast / utility bindings with an explanatory header on non-healer DPS/Tank specs instead of an empty window.
+   - Deduplicated auto-suggested spells on non-healer classes so utility spells like Remove Curse (475) are never auto-bound into multiple slots simultaneously.
+6. Smart Tooltip Anchoring, Stacked Modifiers & Compact Emergency Cooldowns (Core.lua, Healing.lua, HealingIndicators.lua):
+   - Anchors Settings checkbox tooltips clear above the stacked checkbox column and auto-flips right-docked main-panel tooltips to ANCHOR_LEFT so tooltips never cover right vertical action bars.
+   - Adds a live "Editing: Shift + Ctrl + mouse clicks" indicator and one-click "Clear" modifiers button in Settings > Custom spells.
+   - Formats Emergency button cooldowns >= 60s as compact minutes (3m, 2m, 1m, switching to seconds under 60s) so 3-digit cooldown numbers never overlap Emergency text.
+7. Buff Coverage Guards, Mid-Combat Raid Join Notice & Compact Raid Rows (Buffs.lua, Healing.lua):
+   - Never posts automatic group-start Buff notices when verified missingCount == 0, cancels deferred scans on ENCOUNTER_END or shrinking group size, applies the 12-second grace delay on GROUP_JOINED as well as zone-in, and verifies Paladin Devotion Aura on "player" via GetShapeshiftFormInfo().
+   - Displays an immediate amber status-line notice when joining a raid mid-combat ("Joined raid in combat — full Raid view will open when combat ends") with full expansion on PLAYER_REGEN_ENABLED, and compacts unoccupied trailing raid rows (Groups 5-8 when empty) while keeping SetClampedToScreen(true) so Combined Markers never get pushed off-screen.
+8. Version & Multi-Flavor TOC Sync:
+   - Bumped ## X-Build: 29 across all 9 multi-flavor .toc manifests (Retail Midnight 12.1.7 Echoes of the Worldcore [120107] through 12.2.7, complete WoW Forever 1.60.x series [16000-16009], and all Classic flavors) and Core.lua (/triage version -> 0.2.0 / Build 29).
+
+================================================================================
+PRESERVED PRIOR RELEASE ADDENDA & MASTER MANUAL (BUILD 28 THROUGH BUILD 22)
+================================================================================
+
+TRIAGE - AEGIS & BEACON — MASTER USER MANUAL (RELEASE 0.2.0 / BUILD 28)
+================================================================================
+
+0000A. UPDATE 0.2.0 / BUILD 28 RELEASE ADDENDUM (FINAL UNIFIED 0.2.0 RELEASE)
+--------------------------------------------------------------------------------
+1. 100% Reliable Dead-Player Targeting & Auto-Target (Raid, Party, Raid Finder, Dungeon Finder):
+   - Fixed /target macro syntax across Healing.lua, Profiles.lua, and RangeAlerts.lua to always pass the explicit unit token (/target [@unit,exists] unit and /target [@mouseover,exists] mouseover). Every plain click and Shift/Ctrl/Alt modifier click now selects living, dead, ghost, offline, and out-of-range players reliably in combat and out of combat.
+   - Instant Dead/Ghost state refresh on UNIT_HEALTH: dead and ghost bars switch immediately to high-contrast dark slate with coral-red Dead/Ghost text, remain at full 1.0 opacity (never dimmed out of range), and clear critical underlines, cleanse edges, and aggro dots.
+   - Added Revive (50769), Soulstone (20707, living-or-dead friendly), all 6 mass resurrections, and Classic/Forever ranked resurrection name lookup in Smart Resurrection.
+2. Independent Main-Panel Target: On / Target: Off Button:
+   - Placed directly on the main play panel row alongside Auto, Map + chat, Alerts, and Ping target using Triage's own deep-teal and beacon-gold styling and independent logic.
+   - Left-click toggles Auto-Target ON/OFF immediately out of combat (or queues safely for combat end when clicked mid-fight, per Blizzard's combat lockdown rules). Right-click opens Settings > Mouse buttons for per-action Auto-Target controls.
+3. Full 13-Channel Right-Click Chatbox Menu Restored (In Combat & Out of Combat):
+   - Right-click on Map + chat, Party Notify, or Raid ! now ALWAYS opens all 13 chatbox options: Whisper (/w), Current group, Instance (/i), Raid (/raid), Party (/p), Battleground (/i), Say (/s), Yell (/y), Guild (/g), Officer (/o), Raid warning (/rw), Emote (/em), and Joined channel.
+   - Middle-click or Shift + Right-click on Party Notify or Raid ! sends an instant, pre-armed combat-safe Whisper (/w) directly to that teammate inside boss instances (clean private whisper without repeating their own name).
+   - Left-click sends your selected manual channel with PlayerName: included in group/say/guild/other chats (falling back cleanly to active group chat during Blizzard Midnight boss chat lockdown).
+4. Auto-Notify Chats Working In Combat & Out of Combat (Midnight Lockdown Aware):
+   - Changed Only auto-announce in combat default to Off (with optional checkbox retained in Settings > Range alerts > Behavior) so automatic range announcements fire both out of combat and in combat whenever Blizzard allows addon chat.
+   - Added out-of-combat teammate name caching (unitNameCache) so names persist during combat even if Midnight protects UnitFullName mid-fight.
+   - During Blizzard Midnight boss/Mythic+/PvP Chat Messaging Lockdown (C_ChatInfo.InChatMessagingLockdown()), Blizzard hard-blocks hands-free addon SendChatMessage and non-group channels (/s, /y, /g, /o, /em); Triage pauses automatic sends cleanly without errors while pre-armed Left-click group macros, Middle-click / Shift+Right-click Whispers, and one-click Copy draft continue working.
+5. Warband / Account-Wide Profile Copy Live Sync & Forward-Compatible Patch TOC:
+   - Fixed Warband snapshot keys (rangeAlerts, buffCoverage, smartResurrect, minimapAngle, pullSeconds) with live in-place reload so copying profiles applies 100% of settings immediately without /reload.
+   - Shipped dedicated multi-flavor .toc manifests (_Mainline.toc, _Forever.toc, _Camelot.toc, _Mists.toc, _Cata.toc, _Wrath.toc, _TBC.toc, _Vanilla.toc, plus universal TriageAegisBeacon.toc) declaring Retail Midnight 12.1.7 Echoes of the Worldcore (120107), 12.1.5 (120105), & 12.2-12.2.7 (120200, 120205, 120207) and the complete WoW Forever 1.60.x patch series (1.60.0-1.60.9 / 16000-16009) to eliminate Incompatible / Out of Date warnings, and bumped /triage version to 0.2.0 / Build 28.
+
+================================================================================
+PRIOR 0.2.0 / BUILD 26, 0.1.2 / BUILD 25, 0.1.1 / BUILD 24-23 & 0.1.0 / BUILD 22 MANUAL (PRESERVED VERBATIM)
+================================================================================
+
+TRIAGE - AEGIS & BEACON — MASTER USER MANUAL (RELEASE 0.2.0 / BUILD 26)
+================================================================================
+
+0000. UPDATE 0.2.0 / BUILD 26 RELEASE ADDENDUM (SEMVER MINOR RELEASE)
+--------------------------------------------------------------------------------
+1. Warband / Account-Wide One-Click Profile Copy & Custom Named Profiles (Settings > Profiles):
+   - Added account-wide SavedVariables: TriageAegisBeaconAccountDB across all three .toc manifests.
+   - Section 1 (Copy From Any Character): Lists every character logged into on your WoW / Warband account across all realms, guilds, factions, and roles. Click Copy full profile to copy 100% of UI, Appearance, scale, opacity, raid layout, out-of-range dimming, HoT pips, aggro dot, chimes, minimap size/icon, panel position/lock, Auto-Target switches, Smart Rez, Range alerts, Buff coverage, and Quiet Group. Same class also copies 100% of spells, clicks, icons, and Dungeon/Raid presets; different classes keep their own class spells with zero unlearned-spell errors.
+   - Section 2 (Custom Named Profiles): Save, load, or delete named account-wide profiles.
+   - Section 3 (Cross-Account Share String): Clearly labeled TAB6|... export/import box for sharing with friends or another WoW account.
+2. Quick Scale Presets (85% / 100% / 115%) + Continuous 50%-150% Slider (Settings > Appearance):
+   - Both quick percentage preset buttons and the smooth 50%-150% slider now work together in sync.
+3. Expanded Settings Panel (720x540) & Clearer In-UI Explanations:
+   - Roomier layout across all 12 tabs with plain-English instructions on Practice (click directly on the wide horizontal Practice target bar, not on a player), Profiles, Keybinds, and Range alerts.
+4. Blizzard Keybind & Self-Cast Conflict Notifications (Settings > Keybinds):
+   - Keeps Auto keys as a player preference while inspecting all bound Triage keys and Auto keys against Blizzard bindings and SELFCAST/FOCUSCAST modifiers. Shows a live status/warning banner with a detailed hover tooltip naming exact conflicts.
+5. Combat Lockdown, Chat (/w, /s, /ra, /i), Ping & Buff Coverage Polish:
+   - Guarded minimap pings during InCombatLockdown() to eliminate "That action is blocked because of an AddOn."
+   - Standardized private /w whispers so they never repeat the recipient's own name (keeping PlayerName: in group channels /i, /raid, /p, /rw, /s).
+   - Added "Only auto-announce in combat" checkbox (default On) under Range alerts > Behavior to stop dungeon/raid entrance-hallway spam.
+   - Throttled repeated combat-lock chat notices in Core.lua to once every 4 seconds.
+   - Increased Buff coverage zone-in grace delay to 12 seconds and added a zone-in transition grace period for personal auras (such as Devotion Aura).
+6. Strict SemVer 2.0.0 Verification:
+   - Type /triage version in WoW chat to confirm: Triage - Aegis & Beacon 0.2.0 / Build 26.
+
+================================================================================
+
+TRIAGE - AEGIS & BEACON
+Master User Manual | Update Release 0.1.2 / Build 25
+
+000. UPDATE 0.1.2 / BUILD 25 TEST RELEASE ADDENDUM
+
+Triage - Aegis & Beacon 0.1.2 (Build 25)
+
+Test & Feature Release | Build 25
+
+What's New in 0.1.2 / Build 25
+
+* Dead-Player Clicking in Combat & 100% Reliable Auto-Target (All Clicks & Modifiers):
+  * Fixed the root cause that prevented clicking or targeting dead players in combat with Left-click or Shift + Left-click (TargetCastMacro previously put ,nodead on /target, blocking targeting whenever a player was dead).
+  * /target [@unit,exists] now runs first on every health-bar click whenever Auto-Target is enabled -- working reliably 100% of the time on living, dead, ghost, offline, and out-of-range teammates across all mouse buttons, modifiers (Shift, Ctrl, Alt), and spell styles (single-target, AoE/standalone, self-centered, dispels, and resurrections).
+* Separate Auto-Target / No Auto-Target Controls + Smart Resurrection (Settings > Mouse buttons):
+  * Added three independent switches: Auto-target player on all bar clicks (living & dead), Auto-target wounded ally on Emergency heal, and Auto-target player on ! / Notify range alerts (Off by default), plus All Auto-Target On and All Auto-Target Off quick buttons.
+  * Added optional Smart resurrection on dead bars: casts your learned in-combat Battle Rez (Intercession, Rebirth, Raise Ally, Soulstone) during combat or your learned out-of-combat Resurrection outside combat when clicking a dead teammate's bar.
+* Player Name Included in Every Channel + In-Combat Whispers (RangeAlerts.lua):
+  * Every alert now includes the teammate's exact name ([Triage - Aegis & Beacon] PlayerName: Please come closer to the healer) across Whisper (/w), /raid, /i, /p, /rw, /s, /y, /g, /o, /em, and joined channels -- in combat and out of combat.
+  * Pre-arms each teammate's ! and Notify button out of combat with per-unit secure macro text: Left-click sends your manual channel with their name (automatically falling back from Midnight encounter-blocked channels like /say to your active group channel in combat while keeping /say normal outside encounters); Right-click in combat whispers that teammate directly inside the instance; Right-click / Middle-click out of combat opens the full channel menu.
+* All 14 Roadmap Usability & Healer Upgrades (Tiers 1, 2 & 3):
+  1. Out-of-Range Bar Dimming (55% opacity, Midnight secret-value safe).
+  2. Smarter Manual Alert Tip & One-Click Copy draft popup on the main status line.
+  3. Lock panel position checkbox & Reset panel position button in Settings > Appearance.
+  4. Minimap icon size (22px / 28px / 32px) & 5-style emblem switcher (Radiant, Slate, Aegis, Beacon, Star).
+  5. Ready-check status icons (Check / X / ?) on Party and Raid health bars for 8 seconds.
+  6. Plain-English hover tooltips on all Settings checkboxes.
+  7. First-time Quick setup 4-step checklist tab (/triage setup) with "Don't open Quick setup first" toggle.
+  8. Raid layout sorting: Subgroups 1-8 vs. By role (Tanks -> Healers -> DPS).
+  9. Right-click Pull timer cycling (10s / 15s / 5s / Cancel pull) & one-click Mark tanks helper (Square & Star).
+  10. Compact header "Buff missing: N" clickable pill outside combat.
+  11. Personal HoT & Beacon corner pips (up to 3 squares per bar with <3s blink).
+  12. Smart resurrection on dead bars (combat Battle Rez + out-of-combat Resurrection).
+  13. Retail + Classic aggro warning dot on non-tank teammates.
+  14. Optional Low-Health (<30% Tank) & Dispel client-only sound chimes (off by default, 8s cooldown).
+* Multi-Provider TOC Sync:
+  * Added X-Wago-ID: 4N2bA9NL and X-WoWI-ID: 27321 alongside X-Curse-Project-ID: 1822625 across all three .toc manifests and updated /triage version to 0.1.2 / Build 25.
+
+--------------------------------------------------------------------------------
+
+PRIOR MANUAL CONTENT PRESERVED VERBATIM (0.1.1 / BUILD 24, BUILD 23 & 0.1.0 / BUILD 22)
+
 TRIAGE - AEGIS & BEACON
 Master User Manual | Update Release 0.1.1 / Build 24
 

@@ -1,11 +1,14 @@
-## Interface: 120000, 120001, 120005, 120007, 120100, 120105, 120107, 110200, 110205, 110207, 100207, 16001, 50500, 50501, 50502, 50503, 50504, 40400, 40401, 40402, 30403, 30404, 30405, 38000, 38001, 38002, 20504, 20505, 20506, 11503, 11504, 11505, 11506, 11507, 11508, 11509
+## Interface: 120107, 120105, 120200, 120205, 120207, 16001, 16002, 16003, 16004, 16005, 16006, 16007, 16008, 16009, 16000, 50504, 40402, 38002, 30405, 20506, 11509
 ## Title: Triage - Aegis & Beacon
 ## Author: iintellectualgamer
 ## Notes: Healing range alerts, click casting, and world, party, and target markers.
-## Version: 0.1.1
-## X-Build: 24
+## Version: 0.2.0
+## X-Build: 29
 ## X-Curse-Project-ID: 1822625
+## X-Wago-ID: 4N2bA9NL
+## X-WoWI-ID: 27321
 ## IconTexture: Interface\AddOns\TriageAegisBeacon\Media\AddonIcon
+## SavedVariables: TriageAegisBeaconAccountDB
 ## SavedVariablesPerCharacter: TriageAegisBeaconDB
 
 ClientAPI.lua

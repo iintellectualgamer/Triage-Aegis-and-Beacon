@@ -190,15 +190,65 @@ local getDuration = C_Spell and C_Spell.GetSpellCooldownDuration
 local getCooldown = C_Spell and C_Spell.GetSpellCooldown
 local legacyCooldown = GetSpellCooldown
 
-local function RenderedCooldown(tile, spell)
-    local overlay = tile.cooldown
-    if getDuration and overlay.SetCooldownFromDurationObject then
-        local duration = getDuration(spell, true)
-        if isSecret(duration) or duration then
-            overlay:SetCooldownFromDurationObject(duration, true)
-            return
+local function FormatCompactCooldown(remaining)
+    if type(remaining) ~= "number" or remaining <= 0 then return "" end
+    if remaining >= 3600 then
+        return ("%dh"):format(math.floor(remaining / 3600 + 0.5))
+    elseif remaining >= 60 then
+        return ("%dm"):format(math.ceil(remaining / 60))
+    elseif remaining >= 1 then
+        return ("%d"):format(math.ceil(remaining))
+    end
+    return ""
+end
+
+local function UpdateEmergencyCdText(tile)
+    if not (tile and tile.cdText) then return end
+    local expires = tile.cdExpires
+    if not expires then
+        tile.cdText:SetText("")
+        tile.cdText:Hide()
+        return
+    end
+    local rem = expires - GetTime()
+    if rem <= 0.05 then
+        tile.cdExpires = nil
+        tile.cdText:SetText("")
+        tile.cdText:Hide()
+        return
+    end
+    tile.cdText:SetText(FormatCompactCooldown(rem))
+    tile.cdText:Show()
+end
+
+local cdTicker
+local function SyncCdTicker()
+    local need = false
+    for tile in pairs(emergencyTiles) do
+        if tile:IsVisible() and tile.cdExpires and tile.cdExpires > GetTime() then
+            need = true
+            break
         end
     end
+    if need and not cdTicker and C_Timer and C_Timer.NewTicker then
+        cdTicker = C_Timer.NewTicker(0.5, function()
+            local any = false
+            for tile in pairs(emergencyTiles) do
+                if tile:IsVisible() and tile.cdExpires then
+                    UpdateEmergencyCdText(tile)
+                    if tile.cdExpires then any = true end
+                end
+            end
+            if not any and cdTicker then cdTicker:Cancel(); cdTicker = nil end
+        end)
+    elseif not need and cdTicker then
+        cdTicker:Cancel()
+        cdTicker = nil
+    end
+end
+
+local function RenderedCooldown(tile, spell)
+    local overlay = tile.cooldown
     local start, seconds, rate
     if getCooldown then
         local data = getCooldown(spell)
@@ -208,11 +258,28 @@ local function RenderedCooldown(tile, spell)
     elseif legacyCooldown then
         start, seconds, _, rate = legacyCooldown(spell)
     end
-    if not isSecret(start) and not isSecret(seconds) and type(start) == "number" and type(seconds) == "number" then
+    local hasReadable = not isSecret(start) and not isSecret(seconds) and type(start) == "number" and type(seconds) == "number"
+    if hasReadable and start > 0 and seconds > 1.5 then
+        tile.cdExpires = start + seconds
+        if overlay.SetHideCountdownNumbers then overlay:SetHideCountdownNumbers(true) end
         overlay:SetCooldown(start, seconds, not isSecret(rate) and type(rate) == "number" and rate or 1)
+        UpdateEmergencyCdText(tile)
+        SyncCdTicker()
+        return
     else
-        overlay:SetCooldown(0, 0)
+        tile.cdExpires = nil
+        UpdateEmergencyCdText(tile)
     end
+    if getDuration and overlay.SetCooldownFromDurationObject then
+        local duration = getDuration(spell, true)
+        if isSecret(duration) or duration then
+            if overlay.SetHideCountdownNumbers then overlay:SetHideCountdownNumbers(false) end
+            overlay:SetCooldownFromDurationObject(duration, true)
+            return
+        end
+    end
+    overlay:SetCooldown(0, 0)
+    SyncCdTicker()
 end
 
 local function RefreshCooldowns()
@@ -252,6 +319,13 @@ function addon.AttachEmergencyTiming(tile)
     overlay:SetAllPoints(tile.icon)
     overlay:EnableMouse(false)
     tile.cooldown = overlay
+    local cdText = overlay:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    cdText:SetPoint("CENTER", tile.icon, "CENTER", 0, 0)
+    cdText:SetTextColor(1, 0.90, 0.48, 1)
+    cdText:SetShadowColor(0, 0, 0, 1)
+    cdText:SetShadowOffset(1, -1)
+    cdText:Hide()
+    tile.cdText = cdText
     emergencyTiles[tile] = true
     if not cooldownEvents then
         cooldownEvents = CreateFrame("Frame")
@@ -290,29 +364,64 @@ local function ThreatLevel(unit)
 end
 
 function addon.AttachThreatCue(row)
-    if not LegacyClient() or not UnitThreatSituation or row.unit == "pet" then return end
-    local edge = row.health:CreateTexture(nil, "OVERLAY")
-    edge:SetPoint("TOPRIGHT", row.health, "TOPRIGHT", -1, -2)
-    edge:SetPoint("BOTTOMRIGHT", row.health, "BOTTOMRIGHT", -1, 2)
-    edge:SetWidth(2)
-    edge:Hide()
-    row.threatCue = edge
+    if not UnitThreatSituation or row.unit == "pet" then return end
+    if LegacyClient() then
+        local edge = row.health:CreateTexture(nil, "OVERLAY")
+        edge:SetPoint("TOPRIGHT", row.health, "TOPRIGHT", -1, -2)
+        edge:SetPoint("BOTTOMRIGHT", row.health, "BOTTOMRIGHT", -1, 2)
+        edge:SetWidth(2)
+        edge:Hide()
+        row.threatCue = edge
+    end
+    local dotBg = row.health:CreateTexture(nil, "OVERLAY", nil, 3)
+    dotBg:SetSize(7, 7)
+    dotBg:SetPoint("TOPLEFT", row.health, "TOPLEFT", 2, -2)
+    dotBg:SetColorTexture(0, 0, 0, 0.85)
+    dotBg:Hide()
+    local dot = row.health:CreateTexture(nil, "OVERLAY", nil, 4)
+    dot:SetSize(5, 5)
+    dot:SetPoint("CENTER", dotBg, "CENTER")
+    dot:SetColorTexture(1, 0.24, 0.24, 1)
+    dot:Hide()
+    row.aggroDotBg = dotBg
+    row.aggroDot = dot
 end
 
 function addon.RefreshThreatCue(row)
+    local dead = UnitIsDeadOrGhost and UnitIsDeadOrGhost(row.unit)
+    local isDead = not isSecret(dead) and dead == true
+    local level = (not isDead and UnitThreatSituation) and ThreatLevel(row.unit) or 0
     local edge = row.threatCue
-    if not edge then return end
-    local level = addon.db.appearance.legacyResources and ThreatLevel(row.unit) or 0
-    if level == row.threatLevel then return end
-    row.threatLevel = level
-    if level >= 2 then edge:SetColorTexture(1, 0.37, 0.37, 1)
-    elseif level == 1 then edge:SetColorTexture(1, 0.68, 0.24, 1) end
-    edge:SetShown(level > 0)
+    if edge then
+        local showEdge = addon.db.appearance.legacyResources and level or 0
+        if showEdge ~= row.threatLevel then
+            row.threatLevel = showEdge
+            if showEdge >= 2 then edge:SetColorTexture(1, 0.37, 0.37, 1)
+            elseif showEdge == 1 then edge:SetColorTexture(1, 0.68, 0.24, 1) end
+            edge:SetShown(showEdge > 0)
+        end
+    end
+    if row.aggroDot and row.aggroDotBg then
+        local showDot = false
+        if addon.db.appearance.aggroDot and level >= 1 then
+            local role = addon.ResolveUnitRole and addon.ResolveUnitRole(row.unit)
+            if role ~= "TANK" then
+                showDot = true
+                if level >= 2 then
+                    row.aggroDot:SetColorTexture(1, 0.22, 0.22, 1)
+                else
+                    row.aggroDot:SetColorTexture(1, 0.72, 0.22, 1)
+                end
+            end
+        end
+        row.aggroDotBg:SetShown(showDot)
+        row.aggroDot:SetShown(showDot)
+    end
 end
 
 function addon.RegisterThreatCueEvents(frame)
-    if not LegacyClient() or not UnitThreatSituation then return end
-    if addon.db.appearance.legacyResources then
+    if not UnitThreatSituation then return end
+    if (LegacyClient() and addon.db.appearance.legacyResources) or addon.db.appearance.aggroDot then
         addon.TryRegisterEvent(frame, "UNIT_THREAT_SITUATION_UPDATE")
     else
         frame:UnregisterEvent("UNIT_THREAT_SITUATION_UPDATE")
@@ -478,4 +587,171 @@ end
 function addon.RefreshLegacyResources()
     local show = addon.LegacyResourceHeight() ~= 0
     for _, meter in ipairs(meters) do meter:SetShown(show) end
+end
+
+
+-- Roadmap #11: Personal HoT / Beacon Corner Pips (secret-value safe)
+local trackedPersonalHots = {
+    -- Paladin
+    [53563] = { 1.00, 0.84, 0.28 },  -- Beacon of Light
+    [156910] = { 1.00, 0.68, 0.24 }, -- Beacon of Faith
+    [200025] = { 1.00, 0.92, 0.45 }, -- Beacon of Virtue
+    [156322] = { 1.00, 0.56, 0.20 }, -- Eternal Flame
+    [287280] = { 0.98, 0.88, 0.42 }, -- Glimmer of Light
+    -- Druid
+    [774] = { 0.96, 0.42, 0.86 },    -- Rejuvenation
+    [155777] = { 0.78, 0.46, 1.00 }, -- Rejuvenation (Germination)
+    [33763] = { 0.58, 1.00, 0.34 },  -- Lifebloom
+    [8936] = { 0.36, 0.92, 0.50 },   -- Regrowth
+    [48438] = { 0.46, 1.00, 0.76 },  -- Wild Growth
+    -- Shaman
+    [61295] = { 0.28, 0.84, 1.00 },  -- Riptide
+    [974] = { 0.96, 0.74, 0.30 },    -- Earth Shield
+    [383648] = { 0.96, 0.74, 0.30 }, -- Earth Shield (Retail)
+    -- Priest
+    [139] = { 0.96, 0.94, 0.42 },    -- Renew
+    [17] = { 1.00, 0.96, 0.82 },     -- Power Word: Shield
+    [194384] = { 1.00, 0.80, 0.30 }, -- Atonement
+    [41635] = { 0.45, 0.90, 1.00 },  -- Prayer of Mending
+    -- Monk
+    [119611] = { 0.30, 0.98, 0.74 }, -- Renewing Mist
+    [124682] = { 1.00, 0.84, 0.36 }, -- Enveloping Mist
+    [115175] = { 0.52, 1.00, 0.82 }, -- Soothing Mist
+    -- Evoker
+    [364343] = { 1.00, 0.84, 0.36 }, -- Echo
+    [366155] = { 0.34, 0.96, 0.64 }, -- Reversion
+    [355941] = { 0.38, 0.88, 0.98 }, -- Dream Breath
+}
+local hotRows = {}
+local hotBlinkTicker
+
+local function UpdateHotBlink()
+    local now = GetTime()
+    local pulse = (math.floor(now * 4) % 2) == 0 and 1 or 0.32
+    local anyBlinking = false
+    for row in pairs(hotRows) do
+        if row:IsVisible() and row.hotPips then
+            for _, pip in ipairs(row.hotPips) do
+                if pip.expiringAt then
+                    if pip.expiringAt - now <= 3 and pip.expiringAt > now then
+                        pip.fill:SetAlpha(pulse)
+                        anyBlinking = true
+                    else
+                        pip.fill:SetAlpha(1)
+                        pip.expiringAt = nil
+                    end
+                end
+            end
+        end
+    end
+    if not anyBlinking and hotBlinkTicker then
+        hotBlinkTicker:Cancel()
+        hotBlinkTicker = nil
+    end
+end
+
+function addon.AttachHotPips(row)
+    if row.unit == "pet" then return end
+    local pips = {}
+    for index = 1, 3 do
+        local box = CreateFrame("Frame", nil, row.health)
+        box:SetSize(7, 7)
+        box:SetPoint("BOTTOMRIGHT", row.health, "BOTTOMRIGHT", -3 - (index - 1) * 8, 2)
+        box:EnableMouse(false)
+        local bg = box:CreateTexture(nil, "OVERLAY", nil, 3)
+        bg:SetAllPoints(box)
+        bg:SetColorTexture(0, 0, 0, 0.85)
+        local fill = box:CreateTexture(nil, "OVERLAY", nil, 4)
+        fill:SetPoint("TOPLEFT", box, "TOPLEFT", 1, -1)
+        fill:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -1, 1)
+        box.fill = fill
+        box:Hide()
+        pips[index] = box
+    end
+    row.hotPips = pips
+    hotRows[row] = true
+end
+
+function addon.RefreshHotPips(row)
+    local pips = row and row.hotPips
+    if not pips then return end
+    if not (addon.db and addon.db.appearance and addon.db.appearance.hotPips) or not row:IsVisible() then
+        for _, pip in ipairs(pips) do pip:Hide(); pip.expiringAt = nil end
+        return
+    end
+    local found = {}
+    local now = GetTime()
+    local needBlink = false
+    if C_UnitAuras and C_UnitAuras.GetUnitAuras then
+        local ok, auras = pcall(C_UnitAuras.GetUnitAuras, row.unit, "HELPFUL|PLAYER", 16)
+        if ok and not isSecret(auras) and type(auras) == "table" then
+            for index = 1, math.min(#auras, 16) do
+                local aura = auras[index]
+                if not isSecret(aura) and type(aura) == "table" then
+                    local id = aura.spellId
+                    local color = not isSecret(id) and trackedPersonalHots[id]
+                    if color then
+                        local exp = aura.expirationTime
+                        local expNum = (not isSecret(exp) and type(exp) == "number" and exp > now) and exp or nil
+                        found[#found + 1] = { color = color, exp = expNum }
+                        if #found >= #pips then break end
+                    end
+                end
+            end
+        end
+    elseif UnitBuff then
+        for index = 1, 32 do
+            local ok, name, _, _, _, _, exp, source, _, _, spellId = pcall(UnitBuff, row.unit, index, "PLAYER")
+            if not ok or isSecret(name) or not name then break end
+            if not isSecret(spellId) and (isSecret(source) or source == "player" or source == nil) then
+                local color = trackedPersonalHots[spellId]
+                if color then
+                    local expNum = (not isSecret(exp) and type(exp) == "number" and exp > now) and exp or nil
+                    found[#found + 1] = { color = color, exp = expNum }
+                    if #found >= #pips then break end
+                end
+            end
+        end
+    end
+    for index, pip in ipairs(pips) do
+        local entry = found[index]
+        if entry then
+            pip.fill:SetColorTexture(entry.color[1], entry.color[2], entry.color[3], 1)
+            pip.fill:SetAlpha(1)
+            pip.expiringAt = entry.exp
+            if entry.exp and (entry.exp - now) <= 3 then needBlink = true end
+            pip:Show()
+        else
+            pip.expiringAt = nil
+            pip:Hide()
+        end
+    end
+    if needBlink and not hotBlinkTicker and C_Timer and C_Timer.NewTicker then
+        hotBlinkTicker = C_Timer.NewTicker(0.25, UpdateHotBlink)
+    end
+end
+
+-- Roadmap #14: Optional Low-Health & Dispel Sound Cues (off by default, 8s cooldown)
+local lastLowHealthSound, lastDispelSound = 0, 0
+local soundCooldown = 8
+
+local function PlayClientSound(soundID)
+    local fn = (C_Sound and C_Sound.PlaySound) or PlaySound
+    if fn then pcall(fn, soundID, "Master") end
+end
+
+function addon.PlayLowHealthCue()
+    if not (addon.db and addon.db.appearance and addon.db.appearance.soundCues) then return end
+    local now = GetTime()
+    if now - lastLowHealthSound < soundCooldown then return end
+    lastLowHealthSound = now
+    PlayClientSound(8959)
+end
+
+function addon.PlayDispelCue()
+    if not (addon.db and addon.db.appearance and addon.db.appearance.soundCues) then return end
+    local now = GetTime()
+    if now - lastDispelSound < soundCooldown then return end
+    lastDispelSound = now
+    PlayClientSound(3081)
 end

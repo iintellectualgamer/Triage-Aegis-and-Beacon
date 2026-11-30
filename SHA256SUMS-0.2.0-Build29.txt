@@ -1,0 +1,6 @@
+e65da1a6bcf2f437c78c22b396f74f59adabcab554d6d983f34fba3bc1b59517  Triage-Aegis-and-Beacon-0.2.0.zip
+1bf66fe6163b2d2a1bc79185743ebc125ec39384ba6cf46fe04a47a6f73e997a  Triage-Aegis-and-Beacon-0.2.0-Source.zip
+af614f2a625b23380791b76c044329dd0410fe30995093c08ddef6bcb65729ab  Triage-Aegis-and-Beacon-0.2.0-Source.tar.gz
+72cb4f302f0b34d7dc97181f9f3ab3952088c37adebf20abe216c41957cd2d9e  Triage-0.2.0-Docs-Pack.zip
+fdc92ca248a71285b062ca9afb665f2a7bef6bbc2566865f3e3a4fe553d7f3dd  Triage-Aegis-and-Beacon-Master-User-Manual-0.2.0-Build29.pdf
+caf00657e7a373da33fb5e793e38d4464dbae0ea789d1553337376ca4971705c  Triage-Aegis-and-Beacon-README-0.2.0-Build29.pdf

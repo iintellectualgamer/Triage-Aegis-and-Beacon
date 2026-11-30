@@ -1,3 +1,55 @@
+# Triage - Aegis & Beacon (Release 0.2.0 / Build 29)
+
+> **What's New in 0.2.0 / Build 29:** Comprehensive 21-fix live Raid Finder & World-Boss QA polish pass — fixed 456px Row 3 button overlap (`Map + chat` / `Target: On` / `Mark healer`) and Raid bar `Far` pill collision, eliminated `Notify` / `!` same-second double-sends and combat `"Interface action failed / That action is blocked because of an AddOn"` warnings, kept all 13 right-click chat channels with instant `GameTooltip:Hide()` and named boss-lockdown `Copy draft` fallback, batched simultaneous out-of-range Auto-Notify players into one 30s-throttled named group line, visibly differentiated all 5 minimap emblem styles with live preview, hardened solo `Self` role badges, displayed active `Alt-X (Auto)` keys in Keybinds & Healing loadout, added non-healer DPS fallback + spell deduplication, auto-flipped right-docked tooltips to `ANCHOR_LEFT`, added `Clear` modifiers + live `Editing:` indicator, formatted Emergency cooldowns >= 60s as compact minutes (`3m`, `2m`, `1m`), suppressed 0-missing/post-boss Buff notices with `GetShapeshiftFormInfo()` Devotion Aura checks, added mid-combat raid-join status notices, compacted empty Groups 5–8 in Combined view, and bumped all 9 multi-flavor `.toc` manifests to `0.2.0 / Build 29`.
+
+---
+
+# Triage - Aegis & Beacon (Release 0.2.0 / Build 28)
+
+> **What's New in 0.2.0 / Build 28:** Fixed `/target [@unit,exists] unit` dead-player & Auto-Target macro syntax across Raid, Party, Raid Finder, and Dungeon Finder (in combat & out of combat), instant Dead/Ghost bar updates + full Revive/Soulstone/Classic rez support, added an independent teal-and-gold **`Target: On / Target: Off`** button on the main play panel, restored **all 13 chatbox options** on Right-click (**Map + chat**, Party **Notify**, Raid **`!`**) with **Middle-click / Shift + Right-click** instant combat Whispers, enabled **Auto-Notify chats in combat & out of combat** with persistent name caching, fixed live Warband profile copy keys, and shipped dedicated flavor `.toc` manifests (`_Mainline.toc`, `_Forever.toc`, `_Camelot.toc`, `_Mists.toc`, `_Cata.toc`, `_Wrath.toc`, `_TBC.toc`, `_Vanilla.toc`, plus universal `.toc`) declaring Retail Midnight Patch **12.1.7 Echoes of the Worldcore** (`120107`), `12.1.5`, & `12.2.x` (`120200`–`120207`) and the complete WoW Forever **1.60.x** patch series (`1.60.0`–`1.60.9` / `16000`–`16009`) to eliminate Incompatible / Out of Date warnings.
+
+---
+
+# Triage - Aegis & Beacon (Release 0.2.0 / Build 26)
+
+> **What's New in 0.2.0 / Build 26:** Warband / Account-Wide One-Click Profile Copy & Custom Named Profiles (`TriageAegisBeaconAccountDB`), quick **85% / 100% / 115%** scale preset buttons alongside the **50%–150%** Panel scale slider, expanded `720 × 540` Settings layout with clearer plain-English guidance, live **Blizzard Keybind & Self-Cast Conflict Notifications**, combat-safe ping guards (zero `"That action is blocked because of an AddOn."` errors), clean private `/w` whispers, **Only auto-announce in combat** toggle (default On), throttled combat-lock notices, and a 12-second Buff coverage zone-in grace delay.
+
+---
+
+# Triage - Aegis & Beacon 0.1.2 (Build 25)
+
+**Test & Feature Release | Build 25**
+
+### What's New in 0.1.2 / Build 25
+
+* **Dead-Player Clicking in Combat & 100% Reliable Auto-Target (All Clicks & Modifiers):**
+  * Fixed the root cause that prevented clicking or targeting dead players in combat with Left-click or Shift + Left-click (`TargetCastMacro` previously appended `,nodead` onto `/target`, blocking targeting whenever a player was dead).
+  * `/target [@unit,exists]` now runs first on every health-bar click whenever Auto-Target is enabled—working reliably 100% of the time on **living, dead, ghost, offline, and out-of-range** teammates across **all mouse buttons, modifiers (`Shift`, `Ctrl`, `Alt`), and spell styles** (single-target, AoE/standalone, self-centered, dispels, and resurrections).
+* **Separate Auto-Target / No Auto-Target Controls + Smart Resurrection (`Settings > Mouse buttons`):**
+  * Added three independent switches—**Auto-target player on all bar clicks (living & dead)**, **Auto-target wounded ally on Emergency heal**, and **Auto-target player on `!` / `Notify` range alerts** (Off by default so warning an ally never steals your tank/boss target)—plus one-click **All Auto-Target On** and **All Auto-Target Off** buttons.
+  * Added optional **Smart resurrection on dead bars**: clicking a dead teammate's bar automatically casts your learned **in-combat Battle Rez** (`Intercession`, `Rebirth`, `Raise Ally`, `Soulstone`) during combat or your learned **out-of-combat Resurrection** (`Redemption`, `Resurrection`, `Revive`, `Ancestral Spirit`, `Resuscitate`, `Return`) outside combat, without affecting living heals.
+* **Player Name Included in Every Channel + In-Combat Whispers (`RangeAlerts.lua`):**
+  * Every alert now includes the teammate's exact name (`[Triage - Aegis & Beacon] PlayerName: Please come closer to the healer`) across **Whisper (`/w`), `/raid`, `/i`, `/p`, `/rw`, `/s`, `/y`, `/g`, `/o`, `/em`, and joined channels**—both in combat and out of combat.
+  * Pre-arms each teammate's `!` and `Notify` button out of combat with per-unit secure macro text: **Left-click** sends your chosen manual channel with their name (and automatically falls back from Midnight encounter-blocked channels like `/say` to your active group channel during boss lockdown, while still using `/say` normally outside encounters); **Right-click in combat** whispers that teammate directly inside the instance; **Right-click / Middle-click out of combat** opens the full channel & Whisper menu.
+* **All 14 Roadmap Usability & Healer Upgrades (Tiers 1, 2 & 3):**
+  1. **Out-of-Range Bar Dimming:** Optional toggle in Appearance (on by default) fades out-of-range bars to 55% opacity (`SetAlphaFromBoolean` safe in Midnight).
+  2. **Smarter Manual Alert Tip & One-Click `Copy draft` Popup:** Shows a clear tip if manual chat is off and reveals a clickable `Copy draft` button right on the main panel status line whenever WoW blocks a chat send.
+  3. **Lock Panel Position & `Reset panel position` Button:** Added directly inside **Settings > Appearance**.
+  4. **Minimap Icon Size (`22px` / `28px` / `32px`) & 5-Style Emblem Switcher:** Choose Small, Standard (`28px` default), or Large plus switch between **Radiant** (default), **Slate**, **Aegis**, **Beacon**, and **Star** styles.
+  5. **Ready-Check Status Icons on Health Bars:** Displays green Check, red X, or yellow `?` directly on Party and Raid bars during ready checks and for 8 seconds after completion.
+  6. **Plain-English Hover Tooltips:** Added descriptive hover tooltips across all Appearance, Mouse buttons, Range alerts, Buff coverage, and Credits controls.
+  7. **First-Time `Quick setup` Checklist Tab (`/triage setup`):** 4-step guided onboarding screen with *"Don't open Quick setup first"* toggle.
+  8. **Raid Layout Sorting (`Subgroups 1–8` vs. `By role`):** Toggle between classic 8-subgroup grids and role-sorted rows (**Tanks → Healers → DPS**).
+  9. **Customizable Pull Timer & One-Click `Mark tanks`:** Right-click the pull button to cycle `10s / 15s / 5s / Cancel pull`; click `Mark tanks` to assign Square & Star to tanks.
+  10. **Compact Header `Buff missing: N` Pill:** Outside combat, shows a clickable header pill when visible teammates are missing your own class buff (Left-click casts your buff; Right-click opens Buff coverage).
+  11. **Personal HoT & Beacon Corner Pips:** Up to 3 color-coded squares per bar for your own active healing buffs (`Beacon of Light/Faith/Virtue`, `Rejuvenation`, `Lifebloom`, `Riptide`, `Earth Shield`, `Renew`, `PW:S`, `Atonement`, `Renewing Mist`, `Echo`, `Reversion`, etc.) with a subtle `<3s` blink.
+  12. **Smart Resurrection on Dead Bars:** In-combat Battle Rez + out-of-combat Resurrection toggle in Mouse buttons.
+  13. **Retail + Classic Aggro Warning Dot:** Optional red/amber threat pip on non-tank teammates who pull threat or aggro.
+  14. **Optional Low-Health & Dispel Sound Chimes (Off by Default):** Soft client-only chime (8s cooldown) when a Tank drops below 30% HP or a dispellable debuff appears.
+* **Multi-Provider `.toc` Sync:** Added `X-Wago-ID: 4N2bA9NL` and `X-WoWI-ID: 27321` alongside `X-Curse-Project-ID: 1822625` across all three `.toc` manifests and bumped version to **`0.1.2 / Build 25`**.
+
+---
+
 # Triage - Aegis & Beacon 0.1.1
 
 **Update release | Build 24**

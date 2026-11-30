@@ -149,6 +149,7 @@ function addon.InitializePanelControls(panel, initialView, headerHeight)
             addon.SelectTab(tab, key == view)
         end
         addon.RefreshRangePolling()
+        if addon.LayoutAlertRow then addon.LayoutAlertRow(self:GetWidth()) end
         if not self:GetAttribute("triage-temporary") then
             addon.db.layout = view
             addon.db.minimized = minimized

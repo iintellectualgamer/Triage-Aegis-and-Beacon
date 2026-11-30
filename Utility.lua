@@ -47,8 +47,11 @@ local spellStyles = {
     [136] = "pet", [755] = "pet",
     [19801] = "enemy", [278326] = "enemy", [119905] = "enemy",
     [61999] = "resurrect", [20484] = "resurrect", [391054] = "resurrect",
-    [2006] = "resurrect", [7328] = "resurrect", [5394] = "standalone",
+    [2006] = "resurrect", [7328] = "resurrect", [50769] = "resurrect", [5394] = "standalone",
     [2008] = "resurrect", [115178] = "resurrect", [361227] = "resurrect",
+    [20707] = "friendly_any",
+    [212056] = "standalone", [212036] = "standalone", [212040] = "standalone",
+    [212048] = "standalone", [212051] = "standalone", [361178] = "standalone",
     [383013] = "standalone", [8166] = "standalone", [8170] = "standalone",
     [32375] = "standalone", [205604] = "standalone", [114018] = "standalone",
     [145205] = "standalone", [73920] = "standalone", [62618] = "standalone",
@@ -103,7 +106,7 @@ function addon.RefreshUtility(class, profileSpellbook, forever)
         info = Spell.GetSpellInfo(id) or info
         local style = spellStyles[active] or spellStyles[base]
         shown[id], learnedUtilityStyle[id] = true, style
-        if #suggested < #addon.extraKeys then tinsert(suggested, id) end
+        tinsert(suggested, id)
         if isDispel and not style and not addon.preferredDispel then addon.preferredDispel = id end
     end
 
@@ -126,8 +129,17 @@ function addon.UtilityStyle(spell)
         or (Spell.GetBaseSpell and spellStyles[Spell.GetBaseSpell(id)])
 end
 
-function addon.SuggestedUtilitySpells()
-    return { extra1 = suggested[1], extra2 = suggested[2] }
+function addon.SuggestedUtilitySpells(excludeIDs, excludeNames)
+    local picked = {}
+    for _, id in ipairs(suggested) do
+        local name = Spell.GetSpellName(id)
+        local skip = (excludeIDs and excludeIDs[id]) or (excludeNames and name and excludeNames[name])
+        if not skip then
+            tinsert(picked, id)
+            if #picked >= #addon.extraKeys then break end
+        end
+    end
+    return { extra1 = picked[1], extra2 = picked[2] }
 end
 
 function addon.FormatKeyLabel(key)

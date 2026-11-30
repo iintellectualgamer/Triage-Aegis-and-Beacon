@@ -1,3 +1,74 @@
+TRIAGE - AEGIS & BEACON — RELEASE 0.2.0 / BUILD 29
+================================================================================
+What's New in 0.2.0 / Build 29 (21 Live Raid & World-Boss QA Fixes):
+- Fixed 456px Party/Markers Row 3 button overlap (Auto, Map + chat, Target: On/Off, Alerts, Ping target, Mark healer) and moved the Raid bar "Far" pill clear of bottom HP / % readouts
+- Eliminated Notify / ! same-second duplicate sends and combat "Interface action failed / That action is blocked because of an AddOn" warnings with strict combat/lockdown gating
+- Always shows all 13 right-click chatbox channels on Map + chat and Notify / !, hides GameTooltip on menu open, preserves clicked player names out of combat, and opens a pre-filled named Copy draft if a locked channel is chosen mid-boss
+- Batches multiple simultaneous out-of-range teammates into ONE named group-chat line with a strict 30-second shared group throttle
+- Made all 5 minimap styles (Radiant default, Slate, Aegis, Beacon, Star) visibly distinct with instant live preview on click in Appearance
+- Hardened solo Self bar role badges, displayed active Auto-keys ("Alt-1 (Auto)") in Keybinds & Healing loadout, added automatic non-healer DPS click fallback in Healing loadout, and deduplicated non-healer auto-suggested spells (such as Remove Curse)
+- Anchored Settings checkbox tooltips clear of adjacent controls and auto-flipped right-docked main-panel tooltips to ANCHOR_LEFT
+- Added a live "Editing:" stacked modifier badge + Clear button in Custom spells, and compact minute cooldowns (3m, 2m, 1m) on the Emergency tile
+- Suppressed 0-missing Buff announcements, canceled deferred scans on ENCOUNTER_END or group disband, enforced 12s grace on GROUP_JOINED, and verified Paladin Devotion Aura via GetShapeshiftFormInfo()
+- Added mid-combat raid-join amber notice, compacted empty Groups 5-8 so Combined Markers stay on-screen, and bumped all 9 multi-flavor .toc manifests to 0.2.0 / Build 29
+================================================================================
+
+TRIAGE - AEGIS & BEACON — RELEASE 0.2.0 / BUILD 28
+================================================================================
+What's New in 0.2.0 / Build 28:
+- 100% reliable dead-player targeting & Auto-Target (/target [@unit,exists] unit) across Raid, Party, Raid Finder, and Dungeon Finder (in combat & out of combat), instant Dead/Ghost bar state refresh, and full Revive / Soulstone / ranked Classic rez support
+- Independent deep-teal & beacon-gold Target: On / Target: Off button directly on the main play panel (Left-click toggles; Right-click opens Settings > Mouse buttons)
+- Restored ALL 13 chatbox options on Right-click (Map + chat, Party Notify, Raid !): /w, Current group, /i, /raid, /p, Battleground, /s, /y, /g, /o, /rw, /em, Joined channel — plus Middle-click / Shift + Right-click instant combat-safe Whispers
+- Auto-Notify chats working both IN combat and OUT of combat (with persistent teammate name caching) within Blizzard Midnight lockdown rules
+- Live Warband profile copy key sync (rangeAlerts, buffCoverage, smartResurrect, minimapAngle, pullSeconds)
+- Dedicated multi-flavor .toc manifests (_Mainline.toc, _Forever.toc, _Camelot.toc, _Mists.toc, _Cata.toc, _Wrath.toc, _TBC.toc, _Vanilla.toc, plus universal TriageAegisBeacon.toc) declaring Retail Midnight 12.1.7 Echoes of the Worldcore (120107), 12.1.5, & 12.2.x (120200-120207) and the full WoW Forever 1.60.x patch series (1.60.0-1.60.9 / 16000-16009) so WoW does not flag the addon Incompatible or Out of Date
+================================================================================
+
+TRIAGE - AEGIS & BEACON — RELEASE 0.2.0 / BUILD 26
+================================================================================
+What's New in 0.2.0 / Build 26:
+- Warband / Account-Wide One-Click Profile Copy & Custom Named Profiles (any class, role, realm, guild, or faction)
+- Quick 85% / 100% / 115% scale preset buttons alongside the continuous 50%-150% Panel scale slider
+- Expanded 720x540 Settings panel with plain-English explanations on Practice, Profiles, Keybinds, and Range alerts
+- Live Blizzard Keybind & Self-Cast Conflict Notifications in Settings > Keybinds
+- Combat-safe ping guards, clean private /w whispers, Only auto-announce in combat (default On), throttled combat notices, and 12s Buff coverage zone-in grace delay
+================================================================================
+
+Triage - Aegis & Beacon 0.1.2 (Build 25)
+
+Test & Feature Release | Build 25
+
+What's New in 0.1.2 / Build 25
+
+* Dead-Player Clicking in Combat & 100% Reliable Auto-Target (All Clicks & Modifiers):
+  * Fixed the root cause that prevented clicking or targeting dead players in combat with Left-click or Shift + Left-click (TargetCastMacro previously put ,nodead on /target, blocking targeting whenever a player was dead).
+  * /target [@unit,exists] now runs first on every health-bar click whenever Auto-Target is enabled -- working reliably 100% of the time on living, dead, ghost, offline, and out-of-range teammates across all mouse buttons, modifiers (Shift, Ctrl, Alt), and spell styles (single-target, AoE/standalone, self-centered, dispels, and resurrections).
+* Separate Auto-Target / No Auto-Target Controls + Smart Resurrection (Settings > Mouse buttons):
+  * Added three independent switches: Auto-target player on all bar clicks (living & dead), Auto-target wounded ally on Emergency heal, and Auto-target player on ! / Notify range alerts (Off by default), plus All Auto-Target On and All Auto-Target Off quick buttons.
+  * Added optional Smart resurrection on dead bars: casts your learned in-combat Battle Rez (Intercession, Rebirth, Raise Ally, Soulstone) during combat or your learned out-of-combat Resurrection outside combat when clicking a dead teammate's bar.
+* Player Name Included in Every Channel + In-Combat Whispers (RangeAlerts.lua):
+  * Every alert now includes the teammate's exact name ([Triage - Aegis & Beacon] PlayerName: Please come closer to the healer) across Whisper (/w), /raid, /i, /p, /rw, /s, /y, /g, /o, /em, and joined channels -- in combat and out of combat.
+  * Pre-arms each teammate's ! and Notify button out of combat with per-unit secure macro text: Left-click sends your manual channel with their name (automatically falling back from Midnight encounter-blocked channels like /say to your active group channel in combat while keeping /say normal outside encounters); Right-click in combat whispers that teammate directly inside the instance; Right-click / Middle-click out of combat opens the full channel menu.
+* All 14 Roadmap Usability & Healer Upgrades (Tiers 1, 2 & 3):
+  1. Out-of-Range Bar Dimming (55% opacity, Midnight secret-value safe).
+  2. Smarter Manual Alert Tip & One-Click Copy draft popup on the main status line.
+  3. Lock panel position checkbox & Reset panel position button in Settings > Appearance.
+  4. Minimap icon size (22px / 28px / 32px) & 5-style emblem switcher (Radiant, Slate, Aegis, Beacon, Star).
+  5. Ready-check status icons (Check / X / ?) on Party and Raid health bars for 8 seconds.
+  6. Plain-English hover tooltips on all Settings checkboxes.
+  7. First-time Quick setup 4-step checklist tab (/triage setup) with "Don't open Quick setup first" toggle.
+  8. Raid layout sorting: Subgroups 1-8 vs. By role (Tanks -> Healers -> DPS).
+  9. Right-click Pull timer cycling (10s / 15s / 5s / Cancel pull) & one-click Mark tanks helper (Square & Star).
+  10. Compact header "Buff missing: N" clickable pill outside combat.
+  11. Personal HoT & Beacon corner pips (up to 3 squares per bar with <3s blink).
+  12. Smart resurrection on dead bars (combat Battle Rez + out-of-combat Resurrection).
+  13. Retail + Classic aggro warning dot on non-tank teammates.
+  14. Optional Low-Health (<30% Tank) & Dispel client-only sound chimes (off by default, 8s cooldown).
+* Multi-Provider TOC Sync:
+  * Added X-Wago-ID: 4N2bA9NL and X-WoWI-ID: 27321 alongside X-Curse-Project-ID: 1822625 across all three .toc manifests and updated /triage version to 0.1.2 / Build 25.
+
+--------------------------------------------------------------------------------
+
 Triage - Aegis & Beacon 0.1.1
 
 Update release | Build 24

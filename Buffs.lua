@@ -43,7 +43,22 @@ local buffNoticePrefix = buffHeading .. " / "
 local config, events, startTimer, page, groupContext, groupGUID, pendingStart
 local trackedBuffs = {}
 local watchingChat = false
-local attempts, nextAnnouncement = 0, 0
+local attempts, nextAnnouncement, enteredWorldAt, lastEncounterEnd, startGroupSize = 0, 0, 0, 0, 0
+
+local function PlayerHasActivePaladinAura(buff)
+    if buff.key ~= "devotion" or not (GetNumShapeshiftForms and GetShapeshiftFormInfo) then return false end
+    local num = GetNumShapeshiftForms()
+    if isSecret(num) or type(num) ~= "number" or num <= 0 then return false end
+    for i = 1, num do
+        local _, active, _, spellID = GetShapeshiftFormInfo(i)
+        if not isSecret(active) and active and not isSecret(spellID) then
+            for _, id in ipairs(buff.spells or {}) do
+                if spellID == id then return true end
+            end
+        end
+    end
+    return false
+end
 
 local function Destination(key)
     for _, item in ipairs(destinations) do
@@ -145,6 +160,7 @@ local function HasLegacyBuff(unit, spells)
 end
 
 local function HasBuff(unit, buff, auraName)
+    if unit.own and PlayerHasActivePaladinAura(buff) then return true end
     if auraName then return ReadAura(C_UnitAuras.GetAuraDataBySpellName, unit.token, auraName, "HELPFUL") end
     if not (C_UnitAuras and C_UnitAuras.GetUnitAuraBySpellID) then
         return HasLegacyBuff(unit, buff.legacyAuras)
@@ -175,6 +191,8 @@ local function ScanCoverage(requireTeammate)
         report[buff.key] = details
         if not config.tracked[buff.key] then
             details.state = "Tracking off"
+        elseif requireTeammate and buff.key == "devotion" and (GetTime() - enteredWorldAt) < 25 then
+            details.state = "Zone-in grace period"
         elseif not HasProvider(units, buff, buff.provider or spells) then
             details.state = "No available group provider"
         else
@@ -241,15 +259,34 @@ local function ActiveContext()
     return channel, channel
 end
 
+local function CurrentGroupSize()
+    if GetNumGroupMembers then
+        local n = GetNumGroupMembers()
+        if not isSecret(n) and type(n) == "number" then return n end
+    end
+    return 0
+end
+
 local function TryAnnouncement(channel, finalAttempt)
     if addon.ChatIsOpen() then return false end
+    if lastEncounterEnd > 0 and (GetTime() - lastEncounterEnd) < 60 then return true end
+    local sizeNow = CurrentGroupSize()
+    if startGroupSize > 0 and sizeNow < startGroupSize then return true end
     local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
     local locked = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown()
     if not send or isSecret(locked) or locked then return false end
     local report, _, unchecked = ScanCoverage(true)
     if not report or (unchecked > 0 and not finalAttempt) then return false end
+    local verifiedMissing = 0
+    for _, buff in ipairs(trackedBuffs) do
+        local detail = report[buff.key]
+        if detail and detail.missing and detail.missing > 0 then
+            verifiedMissing = verifiedMissing + detail.missing
+        end
+    end
+    if verifiedMissing == 0 then return true end
     local message = Announcement(report, unchecked, 235)
-    if not message then return unchecked == 0 end
+    if not message then return true end
     local ok, result = pcall(send, message, channel)
     if ok and not isSecret(result) and result ~= false then
         nextAnnouncement = GetTime() + 30
@@ -266,7 +303,7 @@ end
 local function StartDelay()
     local guid = UnitGUID and UnitGUID("player")
     local offset = not isSecret(guid) and type(guid) == "string" and tonumber(guid:sub(-4), 16)
-    return 4 + (offset and (offset % 17) / 8 or math.random() * 2)
+    return 12 + (offset and (offset % 17) / 8 or math.random() * 2)
 end
 
 local function RefreshStart()
@@ -275,6 +312,15 @@ local function RefreshStart()
         CancelStart()
         groupContext = context
         pendingStart, attempts = context ~= nil, 0
+        startGroupSize = context and CurrentGroupSize() or 0
+    elseif pendingStart and startGroupSize > 0 then
+        local sizeNow = CurrentGroupSize()
+        if sizeNow < startGroupSize then
+            pendingStart = false
+            CancelStart()
+        elseif sizeNow > startGroupSize then
+            startGroupSize = sizeNow
+        end
     end
     local listen = pendingStart == true
     if listen ~= watchingChat then
@@ -298,8 +344,85 @@ local function RefreshStart()
     end
 end
 
+local pillTimer
+
+local function OwnTrackedBuff()
+    local _, playerClass = UnitClass("player")
+    if isSecret(playerClass) or type(playerClass) ~= "string" then return nil end
+    for _, buff in ipairs(trackedBuffs) do
+        if buff.class == playerClass and config and config.tracked and config.tracked[buff.key] then
+            local checkSpells = buff.provider or buff.spells
+            for _, id in ipairs(checkSpells) do
+                if addon.KnowsSpell and addon.KnowsSpell(id) then
+                    local name = Spell.GetSpellName(id)
+                    if name then return buff, name end
+                end
+            end
+        end
+    end
+end
+
+function addon.RefreshMissingBuffPill()
+    local pill = addon.buffPill
+    if not pill then return end
+    if InCombatLockdown() then
+        if pill:IsShown() then pill:SetAlpha(0.35) end
+        return
+    end
+    pill:SetAlpha(1)
+    if not IsInGroup() then
+        pill:Hide()
+        return
+    end
+    local ownBuff, spellName = OwnTrackedBuff()
+    if not ownBuff or not spellName then
+        pill:Hide()
+        return
+    end
+    local report = ScanCoverage(false)
+    local detail = report and report[ownBuff.key]
+    local missing = detail and detail.missing or 0
+    if missing > 0 then
+        pill.label:SetText("Buff missing: " .. missing)
+        pill:SetAttribute("type1", "spell")
+        pill:SetAttribute("spell1", spellName)
+        pill.ownBuffLabel = ownBuff.label
+        pill.ownSpellName = spellName
+        pill.missingCount = missing
+        pill:Show()
+    else
+        pill:SetAttribute("type1", nil)
+        pill:SetAttribute("spell1", nil)
+        pill:Hide()
+    end
+end
+
+local function QueueBuffPillRefresh()
+    if pillTimer then return end
+    pillTimer = C_Timer.NewTimer(1.2, function()
+        pillTimer = nil
+        addon.RefreshMissingBuffPill()
+    end)
+end
+
+function addon.ReloadBuffCoverageFromDB()
+    if type(addon.db) ~= "table" then return end
+    addon.db.buffCoverage = type(addon.db.buffCoverage) == "table" and addon.db.buffCoverage or {}
+    config = addon.db.buffCoverage
+    config.announceAtStart = config.announceAtStart == true
+    config.tracked = type(config.tracked) == "table" and config.tracked or {}
+    for _, buff in ipairs(trackedBuffs) do
+        if type(config.tracked[buff.key]) ~= "boolean" then config.tracked[buff.key] = true end
+    end
+    config.destination = Destination(config.destination).key
+    config.target = type(config.target) == "string" and config.target or ""
+    RefreshStart()
+    QueueBuffPillRefresh()
+end
+
 function addon.RefreshBuffAnnouncements()
     RefreshStart()
+    QueueBuffPillRefresh()
 end
 
 local function DisplayReport()
@@ -368,10 +491,44 @@ function addon.InitializeBuffCoverage()
     config.target = type(config.target) == "string" and config.target or ""
     events = CreateFrame("Frame")
     for _, event in ipairs({ "GROUP_ROSTER_UPDATE", "GROUP_JOINED", "PLAYER_ENTERING_WORLD",
-        "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }) do
+        "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "ENCOUNTER_END" }) do
         addon.TryRegisterEvent(events, event)
     end
+    if addon.buffPill then
+        addon.buffPill:SetScript("PostClick", function(_, mouseButton, down)
+            if down then return end
+            if mouseButton == "RightButton" then
+                addon.OpenSettings("buffs")
+            else
+                C_Timer.After(1.5, addon.RefreshMissingBuffPill)
+            end
+        end)
+        addon.Tooltip(addon.buffPill, "Missing group buff", function()
+            local label = addon.buffPill.ownBuffLabel or "your class buff"
+            local count = addon.buffPill.missingCount or 0
+            return count .. " visible group member(s) are missing " .. label .. ".\nLeft-click: Cast " .. (addon.buffPill.ownSpellName or label) .. ".\nRight-click: Open Buff coverage."
+        end)
+    end
+    addon.TryRegisterEvent(events, "UNIT_AURA")
     events:SetScript("OnEvent", function(_, event, category, guid)
+        if event == "UNIT_AURA" then
+            if not InCombatLockdown() and IsInGroup() then QueueBuffPillRefresh() end
+            return
+        end
+        if event == "ENCOUNTER_END" then
+            lastEncounterEnd = GetTime()
+            if pendingStart then
+                pendingStart = false
+                CancelStart()
+            end
+            return
+        end
+        if event == "PLAYER_REGEN_DISABLED" then
+            if addon.buffPill and addon.buffPill:IsShown() then addon.buffPill:SetAlpha(0.35) end
+        elseif event == "PLAYER_REGEN_ENABLED" or event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ENTERING_WORLD" or event == "GROUP_JOINED" then
+            if event == "PLAYER_ENTERING_WORLD" or event == "GROUP_JOINED" then enteredWorldAt = GetTime() end
+            QueueBuffPillRefresh()
+        end
         if not config.announceAtStart then return end
         local chatChannel = addon.GroupChatEvents[event]
         if chatChannel then
@@ -406,6 +563,8 @@ function addon.BuildBuffSettings(frame)
         check:SetSize(22, 22)
         check:SetPoint("TOPLEFT", page, "TOPLEFT", x, y)
         addon.Label(page, buff.label, "GameFontHighlight", x + 25, y - 2, addon.color.accent)
+        addon.Tooltip(check, "Track " .. buff.label,
+            "Include " .. buff.label .. " in Buff coverage scans, group-start summaries, and the main header Missing-Buff pill when a provider is in your group.")
         checks[buff.key] = check
         page.results[buff.key] = addon.Label(page, "-", nil, x + 25, y - 17, addon.color.dim)
     end
@@ -413,6 +572,8 @@ function addon.BuildBuffSettings(frame)
     automatic:SetSize(24, 24)
     automatic:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -199)
     page.announceAtStart = automatic
+    addon.Tooltip(automatic, "Announce missing buffs at group start",
+        "Send one verified missing-buff summary to your group/instance chat shortly after joining a group (paused in combat and when Quiet Group is enabled).")
     addon.Label(page, "Announce missing buffs when a group or instance starts", nil, 29, -204)
     addon.Label(page, "Draft destination", nil, 0, -240, addon.color.dim)
     local picker = addon.Button(page, "", 160, 26)
@@ -473,6 +634,7 @@ function addon.BuildBuffSettings(frame)
         target:ClearFocus()
         for key, check in pairs(checks) do config.tracked[key] = not not check:GetChecked() end
         RefreshStart()
+        addon.RefreshMissingBuffPill()
         DisplayReport()
         local confirmation = "Buff coverage preferences saved."
         page.message:SetText(confirmation .. " " .. page.message:GetText())

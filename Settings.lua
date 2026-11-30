@@ -7,10 +7,13 @@ addon.healthColors = {
 }
 local defaults = {
     scale = 1, opacity = 100, density = "comfortable", palette = "teal",
+    raidLayout = "subgroup", minimapSize = 28, minimapEmblem = "radiant",
     healthAmount = true, healthText = true, classColors = false, minimap = true, pet = false, groupRoles = true,
     pinSelf = false, pinTank = false, combatTooltips = false, cleanseCue = false, hoverEdge = true,
     healthCues = true, legacyResources = true, privateAuras = false,
+    dimOutOfRange = true, lockPosition = false, hotPips = true, aggroDot = true, soundCues = false,
 }
+local validMinimapEmblems = { radiant = true, slate = true, aegis = true, beacon = true, star = true }
 local window, refreshSpellSettings, refreshMouseSettings, pendingAppearance
 
 function addon.InitializeAppearance()
@@ -35,6 +38,15 @@ function addon.InitializeAppearance()
     if type(values.palette) ~= "string" or not addon.healthColors[values.palette] then
         values.palette = defaults.palette
     end
+    if values.raidLayout ~= "subgroup" and values.raidLayout ~= "role" then
+        values.raidLayout = defaults.raidLayout
+    end
+    if values.minimapSize ~= 22 and values.minimapSize ~= 28 and values.minimapSize ~= 32 then
+        values.minimapSize = defaults.minimapSize
+    end
+    if type(values.minimapEmblem) ~= "string" or not validMinimapEmblems[values.minimapEmblem] then
+        values.minimapEmblem = defaults.minimapEmblem
+    end
     for key, default in pairs(defaults) do
         if type(default) == "boolean" and type(values[key]) ~= "boolean" then
             values[key] = default
@@ -47,8 +59,13 @@ local function ApplyAppearance()
     addon.RefreshPrivateAuraAnchors()
     addon.RefreshPartyAppearance()
     addon.RefreshHealingPriorities()
+    if addon.RefreshRangeDimming then addon.RefreshRangeDimming() end
     addon.ResizePanel()
     addon.UpdateMinimap()
+end
+
+function addon.ApplyAccountAppearanceNow()
+    ApplyAppearance()
 end
 
 function addon.ApplyPendingAppearance()
@@ -79,14 +96,37 @@ local function ChoiceRow(page, draft, key, title, choices, y)
     return Refresh
 end
 
+local function CompactChoiceRow(page, draft, key, title, choices, y, btnWidth, tipTitle, tipText, onChange)
+    addon.Label(page, title, "GameFontHighlight", 0, y - 4)
+    local buttons = {}
+    local function Refresh()
+        for index, choice in ipairs(choices) do
+            addon.SelectTab(buttons[index], draft[key] == choice[2])
+        end
+    end
+    for index, choice in ipairs(choices) do
+        local button = addon.Tab(page, choice[1], btnWidth, 21)
+        button:SetPoint("TOPLEFT", page, "TOPLEFT", 130 + (index - 1) * (btnWidth + 4), y)
+        button:SetScript("OnClick", function()
+            draft[key] = choice[2]
+            Refresh()
+            if onChange then onChange(choice[2]) end
+        end)
+        if tipTitle and tipText then addon.Tooltip(button, tipTitle, tipText) end
+        buttons[index] = button
+    end
+    return Refresh
+end
+
 local function BuildAppearance(page)
     local draft, checks = {}, {}
     addon.Label(page, "Appearance", "GameFontHighlightLarge", 0, 0, addon.color.accent)
-    addon.Label(page, "Adjust the play panel and healing bars.", nil, 0, -29, addon.color.dim)
-    addon.Label(page, "Panel scale", "GameFontHighlight", 0, -65)
+    addon.Label(page, "Customize the play panel, raid sorting, minimap beacon, and visual cues.", nil, 0, -24, addon.color.dim)
+
+    addon.Label(page, "Panel scale", "GameFontHighlight", 0, -49)
     local scaleSlider = CreateFrame("Slider", nil, page)
-    scaleSlider:SetPoint("TOPLEFT", page, "TOPLEFT", 151, -60)
-    scaleSlider:SetSize(240, 20)
+    scaleSlider:SetPoint("TOPLEFT", page, "TOPLEFT", 118, -45)
+    scaleSlider:SetSize(188, 18)
     scaleSlider:SetOrientation("HORIZONTAL")
     scaleSlider:EnableMouse(true)
     scaleSlider:SetMinMaxValues(50, 150)
@@ -98,24 +138,38 @@ local function BuildAppearance(page)
     scaleTrack:SetHeight(4)
     scaleTrack:SetColorTexture(unpack(addon.color.border))
     scaleSlider:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
-    local scaleText = addon.Label(page, "100%", "GameFontHighlight", 405, -65, addon.color.accent)
+    local scaleText = addon.Label(page, "100%", "GameFontHighlight", 312, -49, addon.color.accent)
+    local scalePresetBtns = {}
+    local function RefreshScalePresets(pct)
+        for _, entry in ipairs(scalePresetBtns) do
+            local active = (pct == entry.pct)
+            entry.btn.surface:SetColorTexture(unpack(active and addon.color.selected or addon.color.button))
+            entry.btn.label:SetTextColor(unpack(active and addon.color.accent or addon.color.text))
+        end
+    end
     local function ShowScale(value)
         local pct = math.floor(value / 5 + 0.5) * 5
         draft.scale = pct / 100
         scaleText:SetText(("%d%%"):format(pct))
+        RefreshScalePresets(pct)
+    end
+    for idx, pct in ipairs({ 85, 100, 115 }) do
+        local pbtn = addon.Button(page, pct .. "%", 44, 20)
+        pbtn:SetPoint("TOPLEFT", page, "TOPLEFT", 354 + (idx - 1) * 48, -44)
+        pbtn:SetScript("OnClick", function()
+            scaleSlider:SetValue(pct)
+            ShowScale(pct)
+        end)
+        addon.Tooltip(pbtn, "Quick scale: " .. pct .. "%", "Instantly set panel scale to " .. pct .. "% (or drag the slider for any step from 50% to 150%).")
+        scalePresetBtns[idx] = { pct = pct, btn = pbtn }
     end
     scaleSlider:SetScript("OnValueChanged", function(_, value) ShowScale(value) end)
-    addon.Tooltip(scaleSlider, "Panel scale", "Resize the main play panel smoothly from 50% to 150% in 5% steps. The Settings window stays at 100% scale.")
-    local refreshDensity = ChoiceRow(page, draft, "density", "Party bar spacing", {
-        { "Compact", "compact" }, { "Comfortable", "comfortable" },
-    }, -95)
-    local refreshPalette = ChoiceRow(page, draft, "palette", "Party bar color", {
-        { "Teal", "teal" }, { "Blue", "blue" }, { "Gold", "gold" },
-    }, -130)
-    addon.Label(page, "Panel opacity", "GameFontHighlight", 0, -166)
+    addon.Tooltip(scaleSlider, "Panel scale", "Resize the main play panel smoothly from 50% to 150% in 5% steps, or use the 85% / 100% / 115% quick buttons. The Settings window stays at 100% scale.")
+
+    addon.Label(page, "Panel opacity", "GameFontHighlight", 0, -72)
     local opacity = CreateFrame("Slider", nil, page)
-    opacity:SetPoint("TOPLEFT", page, "TOPLEFT", 151, -161)
-    opacity:SetSize(240, 20)
+    opacity:SetPoint("TOPLEFT", page, "TOPLEFT", 130, -68)
+    opacity:SetSize(258, 18)
     opacity:SetOrientation("HORIZONTAL")
     opacity:EnableMouse(true)
     opacity:SetMinMaxValues(25, 100)
@@ -127,48 +181,78 @@ local function BuildAppearance(page)
     track:SetHeight(4)
     track:SetColorTexture(unpack(addon.color.border))
     opacity:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
-    local opacityText = addon.Label(page, "100%", "GameFontHighlight", 405, -166, addon.color.accent)
+    local opacityText = addon.Label(page, "100%", "GameFontHighlight", 398, -72, addon.color.accent)
     local function ShowOpacity(value)
         draft.opacity = math.floor(value / 5 + 0.5) * 5
         opacityText:SetText(("%d%%"):format(draft.opacity))
     end
     opacity:SetScript("OnValueChanged", function(_, value) ShowOpacity(value) end)
+    addon.Tooltip(opacity, "Panel opacity", "Adjust transparency of the main play panel from 25% to 100%. Applies immediately, even in combat.")
+
+    local refreshDensity = CompactChoiceRow(page, draft, "density", "Party spacing", {
+        { "Compact", "compact" }, { "Comfortable", "comfortable" },
+    }, -94, 96, "Party bar spacing", "Switch between tighter Compact bars or taller Comfortable spacing in Party view.")
+    local refreshPalette = CompactChoiceRow(page, draft, "palette", "Bar color", {
+        { "Teal", "teal" }, { "Blue", "blue" }, { "Gold", "gold" },
+    }, -119, 64, "Party bar color", "Default health-bar color when Class Colors is turned off.")
+    local refreshRaidLayout = CompactChoiceRow(page, draft, "raidLayout", "Raid layout", {
+        { "Subgroups 1-8", "subgroup" }, { "By role", "role" },
+    }, -144, 104, "Raid layout mode", "Organize Raid view by WoW Subgroups 1-8 or sort cleanly by Role (Tanks -> Healers -> DPS). Applies out of combat.")
+    local refreshMinimapSize = CompactChoiceRow(page, draft, "minimapSize", "Minimap size", {
+        { "22px", 22 }, { "28px", 28 }, { "32px", 32 },
+    }, -169, 64, "Minimap icon size", "Choose Small (22px), Standard (28px), or Large (32px) for the square Triage minimap beacon.", function(val)
+        if addon.PreviewMinimapStyle then addon.PreviewMinimapStyle(draft.minimapEmblem, val) end
+    end)
+    local refreshMinimapEmblem = CompactChoiceRow(page, draft, "minimapEmblem", "Minimap icon", {
+        { "Radiant", "radiant" }, { "Slate", "slate" }, { "Aegis", "aegis" }, { "Beacon", "beacon" }, { "Star", "star" },
+    }, -194, 58, "Minimap emblem style", "Live preview: Radiant (official blue/gold crest), Slate (cool silver-teal frame), or WoW Aegis, Beacon, and Star emblems.", function(val)
+        if addon.PreviewMinimapStyle then addon.PreviewMinimapStyle(val, draft.minimapSize) end
+    end)
+
     local choices = {
         { "healthAmount", "Show current health", "Display abbreviated current health numbers (such as 295K) on health bars." },
         { "healthText", "Show health percentages", "Display health percentages (such as 85%) on health bars." },
         { "classColors", "Use class colors on bars", "Color Party and Raid health bars by each player's class color." },
-        { "pet", "Show a healing bar for your pet", "Add a clickable healing bar for your active pet under Party bars." },
-        { "minimap", "Show the Triage minimap button", "Show or hide the 28x28 square Triage beacon icon on your minimap." },
-        { "hoverEdge", "Show health-bar hover outline", "Draw a thin gold outline around whichever health bar your mouse is over." },
-        { "pinSelf", "Pin yourself in Raid view", "Always place your own character first inside your Raid subgroup (in addition to the top Self bar)." },
-        { "pinTank", "Pin the first assigned tank", "Place the first assigned Tank near the top of Party or their Raid subgroup." },
-        { "combatTooltips", "Show healing tooltips in combat", "Keep click-casting tooltips visible when hovering health bars in combat." },
-        { "cleanseCue", "Show a cleanse cue", "Highlight the left edge of a health bar in blue when a dispellable debuff is detected." },
+        { "dimOutOfRange", "Dim out-of-range bars", "Fade out-of-range allies' health bars to 55% opacity so you can spot far teammates across a 40-man raid instantly." },
         { "groupRoles", "Show party & raid roles", "Display Tank, Healer, and DPS icons and labels above every player's name in Party, Dungeon Finder, Timewalking, Raid Finder, and 40-man Raids." },
+        { "hotPips", "Show HoT & Beacon pips", "Show up to 3 color-coded corner squares on bars for your own active healing buffs (Beacon, Rejuvenation, Lifebloom, Riptide, Renew, Atonement, Echo, etc.) with a <3s blink." },
+        { "aggroDot", "Show aggro warning dot", "Show a red/amber warning pip on non-tank teammates who pull threat or aggro (works on Retail, Forever, and Classic)." },
+        { "cleanseCue", "Show a cleanse cue", "Highlight the left edge of a health bar in blue when a dispellable debuff is detected." },
+        { "soundCues", "Low-HP & dispel chimes", "Optional client-only soft audio chime (8s cooldown) when a Tank drops below 30% HP or a dispellable debuff appears. Off by default." },
+        { "lockPosition", "Lock panel position", "Prevent accidental title-bar dragging of the main play panel until unlocked." },
+        { "minimap", "Show minimap button", "Show or hide the square Triage beacon icon on your minimap." },
+        { "pet", "Show pet healing bar", "Add a clickable healing bar for your active pet under Party bars." },
+        { "hoverEdge", "Show hover outline", "Draw a thin gold outline around whichever health bar your mouse is over." },
+        { "pinSelf", "Pin self in Raid group", "Place your own character first inside your Raid subgroup (in addition to the top Self bar)." },
+        { "pinTank", "Pin assigned tank", "Place the first assigned Tank near the top of Party or their Raid subgroup." },
+        { "combatTooltips", "Show combat tooltips", "Keep click-casting tooltips visible when hovering health bars in combat." },
     }
     if addon.HasHealthCues() then
-        choices[#choices + 1] = { "healthCues", "Show absorbs and incoming heals",
+        choices[#choices + 1] = { "healthCues", "Absorbs & incoming heals",
             "Blue indicates a damage shield, amber indicates healing absorbed, and green indicates incoming healing." }
     end
     if addon.HasLegacyResources() then
-        choices[#choices + 1] = { "legacyResources", "Show mana and threat cues",
-            "Shows personal mana and threat, plus threat edges on group bars when readable. Older Classic clients and Forever can show a five-second mana cue." }
+        choices[#choices + 1] = { "legacyResources", "Mana & threat bar",
+            "Shows personal mana and threat, plus threat edges on group bars in Classic and Forever." }
     end
     if addon.HasPrivateAuraAnchors() then
-        choices[#choices + 1] = { "privateAuras", "Show a Private Aura icon",
+        choices[#choices + 1] = { "privateAuras", "Private Aura icon",
             "Shows one game-managed Private Aura slot per player bar. Changes apply outside combat." }
     end
+    local half = math.ceil(#choices / 2)
     for index, choice in ipairs(choices) do
-        local x = index > 7 and 220 or 0
-        local y = -187 - ((index - 1) % 7) * 19
+        local col = index > half and 1 or 0
+        local rowIdx = (index - 1) % half
+        local x = col * 248
+        local y = -222 - rowIdx * 18
         local check = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
-        check:SetSize(21, 21)
+        check:SetSize(18, 18)
         check:SetPoint("TOPLEFT", page, "TOPLEFT", x, y)
-        addon.Label(page, choice[2], nil, x + 25, y - 5)
+        addon.Label(page, choice[2], nil, x + 22, y - 3)
         if choice[3] then addon.Tooltip(check, choice[2], choice[3]) end
         checks[choice[1]] = check
     end
-    local message = addon.Label(page, "", nil, 0, -318, addon.color.dim)
+    local message = addon.Label(page, "", nil, 0, -408, addon.color.dim)
     local function Load(values)
         for key in pairs(defaults) do
             draft[key] = values[key]
@@ -181,14 +265,28 @@ local function BuildAppearance(page)
         ShowScale(scalePct)
         refreshDensity()
         refreshPalette()
+        refreshRaidLayout()
+        refreshMinimapSize()
+        refreshMinimapEmblem()
         opacity:SetValue(draft.opacity)
         ShowOpacity(draft.opacity)
         message:SetText("")
     end
-    local reset = addon.Button(page, "Reset defaults", 110, 27)
+    local reset = addon.Button(page, "Reset defaults", 104, 25)
     reset:SetPoint("BOTTOMLEFT", page, "BOTTOMLEFT")
+    addon.Tooltip(reset, "Reset appearance defaults", "Restore all Appearance controls back to factory defaults (click Apply appearance to save).")
     reset:SetScript("OnClick", function() Load(defaults) end)
-    local save = addon.Button(page, "Apply appearance", 127, 27)
+
+    local resetPos = addon.Button(page, "Reset panel position", 136, 25)
+    resetPos:SetPoint("LEFT", reset, "RIGHT", 6, 0)
+    addon.Tooltip(resetPos, "Reset panel position", "Move the main play panel back to its default right-side position on screen (same as /triage reset).")
+    resetPos:SetScript("OnClick", function()
+        if addon.ResetPanelPosition and addon.ResetPanelPosition() then
+            addon.ConfirmSettingsSave(message, "Panel position reset to default.")
+        end
+    end)
+
+    local save = addon.Button(page, "Apply appearance", 124, 25)
     save:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT")
     save:SetScript("OnClick", function()
         for key, check in pairs(checks) do
@@ -200,6 +298,7 @@ local function BuildAppearance(page)
         addon.panel:SetAlpha(draft.opacity / 100)
         addon.RefreshCleanseCues()
         addon.RefreshHealingIndicatorOptions()
+        if addon.RefreshRangeDimming then addon.RefreshRangeDimming() end
         if InCombatLockdown() then addon.ClearHealingTooltip() end
         if InCombatLockdown() then
             pendingAppearance = message
@@ -208,18 +307,23 @@ local function BuildAppearance(page)
         else
             pendingAppearance = nil
             ApplyAppearance()
+            if addon.SaveCharacterSnapshot then addon.SaveCharacterSnapshot() end
             addon.ConfirmSettingsSave(message, "Appearance saved.")
         end
+    end)
+    page:SetScript("OnHide", function()
+        if addon.UpdateMinimap then addon.UpdateMinimap() end
     end)
     return function() Load(addon.db.appearance) end
 end
 
 local function BuildKeybinds(page)
     local keys = {}
+    local activeConflicts = {}
     local function Row(name, command, x, y, getSpell)
         addon.Label(page, name, nil, x, y, addon.color.text)
-        local value = addon.Label(page, "", nil, x + 103, y, addon.color.dim)
-        value:SetWidth(103)
+        local value = addon.Label(page, "", nil, x + 114, y, addon.color.dim)
+        value:SetWidth(116)
         value:SetWordWrap(false)
         value:SetJustifyH("RIGHT")
         keys[command] = { value = value, getSpell = getSpell }
@@ -227,41 +331,94 @@ local function BuildKeybinds(page)
     local function ClickCommand(action)
         return "CLICK TriageBeaconKey" .. action .. ":LeftButton"
     end
-    local function Refresh()
-        for command, row in pairs(keys) do
-            local key = GetBindingKey(command) or (row.getSpell and addon.HealingShortcut(row.getSpell()))
-            row.value:SetText((key and addon.FormatKeyLabel(key)) or "Unbound")
-            row.value:SetTextColor(unpack(key and addon.color.accent or addon.color.dim))
-        end
-    end
 
     addon.Label(page, "Keybinds", "GameFontHighlightLarge", 0, 0, addon.color.accent)
+    local intro = addon.Label(page, "Keyboard bindings are global. Mouse clicks on Triage health bars never conflict with Blizzard.", nil, 0, -24, addon.color.dim)
+    intro:SetWidth(374)
     local edit = addon.Button(page, "Assign in WoW", 114, 25)
     edit:SetPoint("TOPRIGHT", page, "TOPRIGHT", 0, 1)
     edit:SetScript("OnClick", addon.OpenKeybindings)
-    addon.Label(page, "Single-target heals", "GameFontHighlight", 0, -48, addon.color.accent)
-    addon.Label(page, "Area heals", "GameFontHighlight", 232, -48, addon.color.accent)
+    addon.Tooltip(edit, "Assign in WoW Keybindings", "Opens Blizzard's Keybindings window under Triage - Aegis & Beacon. Triage automatically checks for Blizzard keybind and Alt Self-Cast overlaps below.")
+
+    addon.Label(page, "Single-target heals", "GameFontHighlight", 0, -50, addon.color.accent)
+    addon.Label(page, "Area heals", "GameFontHighlight", 256, -50, addon.color.accent)
     for index = 1, 3 do
-        local y = -69 - (index - 1) * 17
-        Row("Spell " .. index, ClickCommand("Single" .. index), 0, y)
-        Row("Spell " .. index, ClickCommand("Area" .. index), 232, y)
+        local y = -71 - (index - 1) * 18
+        local slotKey = addon.healSlots and addon.healSlots[index] and addon.healSlots[index].key
+        Row("Spell " .. index, ClickCommand("Single" .. index), 0, y, function()
+            return slotKey and addon.ProfileSpells("single")[slotKey]
+        end)
+        Row("Spell " .. index, ClickCommand("Area" .. index), 256, y, function()
+            return slotKey and addon.ProfileSpells("area")[slotKey]
+        end)
     end
-    Row("Emergency heal", ClickCommand("Emergency"), 0, -119, function()
+    Row("Emergency heal", ClickCommand("Emergency"), 0, -125, function()
         return addon.ProfileSpells("emergency").spell
     end)
-    addon.Label(page, "Target icons", "GameFontHighlight", 0, -133, addon.color.accent)
-    addon.Label(page, "World markers", "GameFontHighlight", 232, -133, addon.color.accent)
+    addon.Label(page, "Target icons", "GameFontHighlight", 0, -148, addon.color.accent)
+    addon.Label(page, "World markers", "GameFontHighlight", 256, -148, addon.color.accent)
     local markers = { "Star", "Circle", "Diamond", "Triangle", "Moon", "Square", "Cross", "Skull" }
     for index, name in ipairs(markers) do
-        local y = -154 - (index - 1) * 17
+        local y = -169 - (index - 1) * 18
         Row(name, ClickCommand("Target" .. index), 0, y)
-        Row(name, ClickCommand("World" .. index), 232, y)
+        Row(name, ClickCommand("World" .. index), 256, y)
     end
-    Row("Clear icon", ClickCommand("ClearTarget"), 0, -290)
-    Row("Clear all", ClickCommand("ClearWorld"), 232, -290)
-    Row("Marker list", "TRIAGEBEACON_MARKERS", 0, -332)
-    Row("Healer signal", ClickCommand("Assist"), 232, -332)
-    local native = addon.Button(page, "Blizzard click casting", 145, 23)
+    Row("Clear icon", ClickCommand("ClearTarget"), 0, -315)
+    Row("Clear all", ClickCommand("ClearWorld"), 256, -315)
+    Row("Marker list", "TRIAGEBEACON_MARKERS", 0, -346)
+    Row("Healer signal", ClickCommand("Assist"), 256, -346)
+
+    local conflictBtn = addon.Button(page, "Checking Blizzard keybind conflicts...", 496, 24)
+    conflictBtn:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -376)
+    conflictBtn:SetScript("OnClick", function() addon.OpenSettings("heals") end)
+    addon.Tooltip(conflictBtn, "Blizzard Keybind & Modifier Conflict Check", function()
+        if #activeConflicts == 0 then
+            return "All Triage keyboard bindings and Auto keys are clear of Blizzard keybinds and Self-Cast/Focus-Cast modifier overlaps."
+        end
+        local lines = { "Detected Blizzard binding or modifier overlaps (click to open Healing loadout and toggle Auto keys if desired):" }
+        for idx, item in ipairs(activeConflicts) do
+            if idx <= 10 then
+                tinsert(lines, "• " .. addon.FormatKeyLabel(item.key) .. " (" .. item.label .. "): " .. item.detail)
+            end
+        end
+        if #activeConflicts > 10 then
+            tinsert(lines, "...and " .. (#activeConflicts - 10) .. " more.")
+        end
+        return table.concat(lines, "\n")
+    end)
+
+    local function Refresh()
+        for command, row in pairs(keys) do
+            local manualKey = GetBindingKey(command)
+            local autoKey = (not manualKey) and row.getSpell and addon.HealingShortcut(row.getSpell()) or nil
+            local key = manualKey or autoKey
+            local isAuto = (not manualKey) and autoKey ~= nil and addon.IsAutoOverrideKey and addon.IsAutoOverrideKey(autoKey)
+            local conflict = key and addon.InspectKeybindConflict and addon.InspectKeybindConflict(key, command)
+            local text = (key and addon.FormatKeyLabel(key)) or "Unbound"
+            if isAuto then text = text .. " (Auto)" end
+            if conflict then text = text .. " (!)" end
+            row.value:SetText(text)
+            if conflict then
+                row.value:SetTextColor(1, 0.62, 0.25, 1)
+            elseif isAuto then
+                row.value:SetTextColor(0.55, 0.90, 0.85, 1)
+            else
+                row.value:SetTextColor(unpack(key and addon.color.accent or addon.color.dim))
+            end
+        end
+        activeConflicts = (addon.ScanKeybindConflicts and addon.ScanKeybindConflicts()) or {}
+        if #activeConflicts == 0 then
+            conflictBtn.surface:SetColorTexture(0.08, 0.17, 0.19, 1)
+            conflictBtn.label:SetTextColor(0.55, 0.88, 0.80, 1)
+            conflictBtn.label:SetText("No Blizzard keybind or Self-Cast modifier conflicts detected.")
+        else
+            conflictBtn.surface:SetColorTexture(0.28, 0.16, 0.06, 1)
+            conflictBtn.label:SetTextColor(1, 0.78, 0.32, 1)
+            conflictBtn.label:SetText(("Warning: %d Blizzard keybind / Self-Cast overlap(s) — hover for details or click to toggle Auto keys"):format(#activeConflicts))
+        end
+    end
+
+    local native = addon.Button(page, "Blizzard click casting", 150, 24)
     native:SetPoint("BOTTOMLEFT", page, "BOTTOMLEFT")
     native:SetScript("OnClick", addon.OpenBlizzardClickCasting)
     page:RegisterEvent("UPDATE_BINDINGS")
@@ -342,6 +499,15 @@ local function BuildHealingLoadout(page)
         return text and addon.FormatKeyLabel(text)
     end
 
+    local fallbackNotice = ""
+
+    local function FormatKeyWithAuto(spell, click)
+        local rawKey, isAuto = addon.AssignedHealingKey(spell, click)
+        local formatted = KeyText(rawKey)
+        if not formatted then return "Unbound", false end
+        return isAuto and (formatted .. " (Auto)") or formatted, isAuto
+    end
+
     local function Draw()
         local length = #results
         offset = math.min(offset, math.max(0, math.floor((length - 1) / #lines) * #lines))
@@ -357,19 +523,47 @@ local function BuildHealingLoadout(page)
                 line.id:SetText(info and ("ID " .. info.spellID) or "")
                 line.icon:SetTexture((info and info.iconID) or (spell == addon.targetClick and addon.targetIcon) or nil)
                 line.gesture:SetText(prefix and addon.HealthClickLabel(prefix, button) or "Unassigned")
-                line.key:SetText(KeyText(addon.AssignedHealingKey(spell, entry.click)) or "Unbound")
+                local kText, isAuto = FormatKeyWithAuto(spell, entry.click)
+                line.key:SetText(kText)
+                if isAuto then
+                    line.key:SetTextColor(0.55, 0.90, 0.85, 1)
+                else
+                    line.key:SetTextColor(unpack(kText ~= "Unbound" and addon.color.accent or addon.color.dim))
+                end
             end
         end
         local last = math.min(offset + #lines, length)
-        status:SetText(length == 0 and "No matching assignments" or ("%d-%d of %d"):format(offset + 1, last, length))
+        if length == 0 then
+            status:SetText("No matching assignments")
+        elseif fallbackNotice ~= "" then
+            status:SetText(fallbackNotice .. (" (%d-%d of %d)"):format(offset + 1, last, length))
+        else
+            status:SetText(("%d-%d of %d"):format(offset + 1, last, length))
+        end
         previous:SetEnabled(offset > 0)
         following:SetEnabled(last < length)
     end
 
     local function Refresh()
         wipe(results)
+        fallbackNotice = ""
         local query = search:GetText():lower():match("^%s*(.-)%s*$")
-        local entries = allClicks and addon.HealthClickEntries() or addon.HealingLoadout()
+        local healEntries = addon.HealingLoadout()
+        local entries
+        if allClicks then
+            entries = addon.HealthClickEntries()
+        elseif healEntries and #healEntries > 0 then
+            entries = healEntries
+        else
+            entries = addon.HealthClickEntries()
+            local specName = ""
+            if GetSpecialization and GetSpecializationInfo then
+                local idx = GetSpecialization()
+                if idx then specName = select(2, GetSpecializationInfo(idx)) or "" end
+            end
+            fallbackNotice = (specName ~= "" and ("No healing spells for " .. specName .. " — showing active clicks"))
+                or "No healing spells detected — showing active clicks"
+        end
         for _, entry in ipairs(entries) do
             local spell, click = entry.spell or entry.id, entry.click
             local name = addon.SpellDisplay(spell)
@@ -387,9 +581,14 @@ local function BuildHealingLoadout(page)
         end
         local spell = addon.ProfileSpells("emergency").spell
         local name = addon.SpellDisplay(spell)
-        local key = KeyText(addon.AssignedHealingKey(spell, "alt-2"))
-        emergency:SetText(name and ("Emergency • " .. name .. " • Alt + right-click" .. (key and (" • " .. key) or ""))
-            or "Emergency heal unassigned")
+        local keyText = select(1, FormatKeyWithAuto(spell, "alt-2"))
+        local keyPart = (keyText and keyText ~= "Unbound") and (" • " .. keyText) or ""
+        if fallbackNotice ~= "" and not name then
+            emergency:SetText(fallbackNotice)
+        else
+            emergency:SetText(name and ("Emergency • " .. name .. " • Alt + right-click" .. keyPart)
+                or "Emergency heal unassigned")
+        end
         Draw()
     end
 
@@ -424,21 +623,164 @@ local function RefreshProfileViews()
 end
 
 local function BuildProfileTransfer(page)
-    addon.Label(page, "Healing profiles", "GameFontHighlightLarge", 0, 0, addon.color.accent)
-    addon.Label(page, "Copy your spells, mouse bindings, and icon choices to another character.", nil, 0, -29, addon.color.dim)
-    local box = CreateFrame("EditBox", nil, page, "InputBoxTemplate")
-    box:SetSize(430, 28)
-    box:SetPoint("TOPLEFT", page, "TOPLEFT", 5, -70)
-    box:SetAutoFocus(false)
-    box:SetMaxLetters(32767)
-    box:SetScript("OnEscapePressed", addon.CloseSettings)
-    local message = addon.Label(page, "", nil, 0, -148, addon.color.dim)
-    message:SetWidth(440)
+    addon.Label(page, "Warband & Account-Wide Profiles", "GameFontHighlightLarge", 0, 0, addon.color.accent)
+    local intro = addon.Label(page, "Copy ALL custom settings (Appearance, scale, alerts, buffs, Auto-Target, and spells) between any characters on your WoW / Warband account — any realm, guild, faction, or role.", nil, 0, -23, addon.color.dim)
+    intro:SetWidth(496)
+    intro:SetWordWrap(true)
+    intro:SetJustifyH("LEFT")
+
+    local message = addon.Label(page, "", nil, 0, -408, addon.color.accent)
+    message:SetWidth(496)
     message:SetWordWrap(true)
     message:SetJustifyH("LEFT")
 
-    local export = addon.Button(page, "Select export text", 136, 26)
-    export:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -112)
+    local selectedCharKey, selectedCharSnap, selectedCharLabel
+    local selectedNamedKey, selectedNamedSnap
+
+    -- 1. Copy From Any Character (Same Account / Warband)
+    addon.Label(page, "1. Copy from any character on this account (Warband)", "GameFontHighlight", 0, -60, addon.color.accent)
+    local charPick = addon.Button(page, "Choose a character...", 326, 25)
+    charPick:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -80)
+    charPick.label:ClearAllPoints()
+    charPick.label:SetPoint("LEFT", charPick, "LEFT", 8, 0)
+    charPick.label:SetPoint("RIGHT", charPick, "RIGHT", -8, 0)
+    charPick.label:SetJustifyH("LEFT")
+    addon.Tooltip(charPick, "Select source character", "Lists every character you have logged into on this WoW account across all realms, guilds, and factions. Log into a character once so it appears here.")
+
+    local function ChooseCharacter(entry)
+        selectedCharKey = entry.key
+        selectedCharSnap = entry.snapshot
+        selectedCharLabel = entry.label
+        charPick.label:SetText(entry.label)
+    end
+
+    charPick:SetScript("OnClick", function(self)
+        local chars = addon.ListAccountCharacters and addon.ListAccountCharacters() or {}
+        if #chars == 0 then
+            message:SetText("No other characters recorded yet. Log into another character once to save its profile.")
+            return
+        end
+        if MenuUtil and MenuUtil.CreateContextMenu then
+            MenuUtil.CreateContextMenu(self, function(_, root)
+                root:CreateTitle("Copy from character (Account / Warband)")
+                for _, entry in ipairs(chars) do
+                    root:CreateButton(entry.label, function() ChooseCharacter(entry) end)
+                end
+            end)
+        else
+            local nextIdx = 1
+            for i, entry in ipairs(chars) do
+                if entry.key == selectedCharKey then nextIdx = (i % #chars) + 1; break end
+            end
+            ChooseCharacter(chars[nextIdx])
+        end
+    end)
+
+    local copyCharBtn = addon.Button(page, "Copy full profile", 158, 25)
+    copyCharBtn:SetPoint("LEFT", charPick, "RIGHT", 8, 0)
+    addon.Tooltip(copyCharBtn, "Copy full profile from character", "Same class copies 100% of UI, alerts, and class spells. Different class or role copies 100% of UI, Appearance, alerts, buffs, and Auto-Target settings cleanly without spell errors.")
+    copyCharBtn:SetScript("OnClick", function()
+        if not selectedCharSnap then
+            message:SetText("Choose a character from the list first.")
+            return
+        end
+        local ok, result = addon.ApplyAccountSnapshot(selectedCharSnap, selectedCharKey)
+        if ok then
+            RefreshProfileViews()
+            addon.ConfirmSettingsSave(message, result)
+        else
+            message:SetText(result)
+        end
+    end)
+
+    -- 2. Custom Named Profiles (Account-Wide)
+    addon.Label(page, "2. Custom named profiles (shared across all characters)", "GameFontHighlight", 0, -116, addon.color.accent)
+    local nameBox = CreateFrame("EditBox", nil, page, "InputBoxTemplate")
+    nameBox:SetSize(214, 24)
+    nameBox:SetPoint("TOPLEFT", page, "TOPLEFT", 5, -136)
+    nameBox:SetAutoFocus(false)
+    nameBox:SetMaxLetters(48)
+    nameBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    addon.Tooltip(nameBox, "Custom profile name", "Type any name (such as 'Main Raid UI' or 'Paladin Healer') and click Save profile to store your entire setup account-wide.")
+
+    local saveNamed = addon.Button(page, "Save profile", 94, 24)
+    saveNamed:SetPoint("LEFT", nameBox, "RIGHT", 8, 0)
+    saveNamed:SetScript("OnClick", function()
+        local ok, result = addon.SaveNamedProfile(nameBox:GetText())
+        nameBox:ClearFocus()
+        if ok then
+            selectedNamedKey = nameBox:GetText():match("^%s*(.-)%s*$")
+            addon.ConfirmSettingsSave(message, result)
+        else
+            message:SetText(result)
+        end
+    end)
+
+    local loadNamed = addon.Button(page, "Load profile...", 104, 24)
+    loadNamed:SetPoint("LEFT", saveNamed, "RIGHT", 6, 0)
+    addon.Tooltip(loadNamed, "Load a saved named profile", "Pick any custom profile you saved on any character to apply it here.")
+    loadNamed:SetScript("OnClick", function(self)
+        local list = addon.ListNamedProfiles and addon.ListNamedProfiles() or {}
+        if #list == 0 then
+            message:SetText("No named profiles saved yet. Type a name and click Save profile.")
+            return
+        end
+        local function ApplyEntry(entry)
+            local ok, result = addon.ApplyAccountSnapshot(entry.snapshot, entry.name)
+            if ok then
+                RefreshProfileViews()
+                addon.ConfirmSettingsSave(message, result)
+            else
+                message:SetText(result)
+            end
+        end
+        if MenuUtil and MenuUtil.CreateContextMenu then
+            MenuUtil.CreateContextMenu(self, function(_, root)
+                root:CreateTitle("Load named profile")
+                for _, entry in ipairs(list) do
+                    root:CreateButton(entry.label, function() ApplyEntry(entry) end)
+                end
+            end)
+        else
+            ApplyEntry(list[1])
+        end
+    end)
+
+    local delNamed = addon.Button(page, "Delete...", 64, 24)
+    delNamed:SetPoint("LEFT", loadNamed, "RIGHT", 6, 0)
+    addon.Tooltip(delNamed, "Delete a saved named profile", "Remove a custom named profile from your account storage.")
+    delNamed:SetScript("OnClick", function(self)
+        local list = addon.ListNamedProfiles and addon.ListNamedProfiles() or {}
+        if #list == 0 then message:SetText("No saved named profiles to delete."); return end
+        if MenuUtil and MenuUtil.CreateContextMenu then
+            MenuUtil.CreateContextMenu(self, function(_, root)
+                root:CreateTitle("Delete named profile")
+                for _, entry in ipairs(list) do
+                    root:CreateButton(entry.name, function()
+                        local _, result = addon.DeleteNamedProfile(entry.name)
+                        message:SetText(result)
+                    end)
+                end
+            end)
+        else
+            local _, result = addon.DeleteNamedProfile(list[#list].name)
+            message:SetText(result)
+        end
+    end)
+
+    -- 3. Cross-Account Share String (TAB6|...)
+    addon.Label(page, "3. Cross-account export / import string (TAB6|...)", "GameFontHighlight", 0, -174, addon.color.accent)
+    addon.Label(page, "For sharing spell clicks with another WoW account or friend. Click Select export text, press Ctrl+C, then paste TAB6|... to import.", nil, 0, -194, addon.color.dim)
+    local box = CreateFrame("EditBox", nil, page, "InputBoxTemplate")
+    box:SetSize(486, 26)
+    box:SetPoint("TOPLEFT", page, "TOPLEFT", 5, -214)
+    box:SetAutoFocus(false)
+    box:SetMaxLetters(32767)
+    box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    addon.Tooltip(box, "TAB6 Export / Import String", "Expects a pipe-separated TAB6|... export string (not a character name). To copy from your own alts, use Section 1 above.")
+
+    local export = addon.Button(page, "Select export text", 140, 25)
+    export:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -248)
     export:SetScript("OnClick", function()
         local fields = { "TAB6" }
         local function AddField(spell)
@@ -481,10 +823,10 @@ local function BuildProfileTransfer(page)
         box:SetText(table.concat(fields, "|"))
         box:SetFocus()
         box:HighlightText()
-        message:SetText("Press Ctrl+C to copy the selected text.")
+        message:SetText("Press Ctrl+C to copy the highlighted TAB6|... string.")
     end)
 
-    local import = addon.Button(page, "Import profile", 135, 26)
+    local import = addon.Button(page, "Import TAB6 string", 140, 25)
     import:SetPoint("LEFT", export, "RIGHT", 8, 0)
     import:SetScript("OnClick", function()
         local fields = {}
@@ -505,7 +847,7 @@ local function BuildProfileTransfer(page)
         local withIcons = ((fields[1] == "TAB3" and #fields == 12) or withEmergency)
             and #fields[12] == #iconKeys and fields[12]:match("^[01]+$")
         if not old and not withMouse and not withIcons then
-            message:SetText("Paste a complete profile export before importing.")
+            message:SetText("Paste a complete TAB6|... export string from 'Select export text'. To copy from another character on your account, use Section 1 above.")
             return
         end
         local sets, index = {}, 2
@@ -563,26 +905,30 @@ local function BuildProfileTransfer(page)
             end
         end
         local applied = addon.SaveSpellSets(sets)
+        if addon.SaveCharacterSnapshot then addon.SaveCharacterSnapshot() end
         RefreshProfileViews()
         box:ClearFocus()
-        addon.ConfirmBindingSave(message, "Healing profile imported.", applied)
+        addon.ConfirmBindingSave(message, "TAB6 healing profile imported.", applied)
     end)
-    addon.Label(page, "Dungeon and raid presets", "GameFontHighlight", 0, -204, addon.color.accent)
-    addon.Label(page, "Save spells, click bindings, and icon choices for this specialization.", nil, 0, -228, addon.color.dim)
+
+    -- 4. Dungeon and Raid Presets (This Specialization)
+    addon.Label(page, "4. Dungeon & raid presets (this specialization)", "GameFontHighlight", 0, -290, addon.color.accent)
+    addon.Label(page, "Store separate Dungeon and Raid click bindings for your active specialization.", nil, 0, -310, addon.color.dim)
     local presets = {
         { key = "dungeon", name = "Dungeon", view = "healing" },
         { key = "raid", name = "Raid", view = "raid" },
     }
     for index, preset in ipairs(presets) do
-        local x = (index - 1) * 217
-        local save = addon.Button(page, "Save " .. preset.name, 98, 26)
-        save:SetPoint("TOPLEFT", page, "TOPLEFT", x, -250)
+        local x = (index - 1) * 238
+        local save = addon.Button(page, "Save " .. preset.name, 108, 25)
+        save:SetPoint("TOPLEFT", page, "TOPLEFT", x, -332)
         save:SetScript("OnClick", function()
             addon.SaveHealingPreset(preset.key)
+            if addon.SaveCharacterSnapshot then addon.SaveCharacterSnapshot() end
             addon.ConfirmSettingsSave(message, preset.name .. " preset saved.")
         end)
-        local use = addon.Button(page, "Use " .. preset.name, 98, 26)
-        use:SetPoint("LEFT", save, "RIGHT", 5, 0)
+        local use = addon.Button(page, "Use " .. preset.name, 108, 25)
+        use:SetPoint("LEFT", save, "RIGHT", 6, 0)
         use:SetScript("OnClick", function()
             if InCombatLockdown() then
                 message:SetText("Switch presets when combat ends.")
@@ -598,10 +944,23 @@ local function BuildProfileTransfer(page)
             end
         end)
     end
-    page:SetScript("OnHide", function() box:ClearFocus() end)
+    page:SetScript("OnHide", function()
+        box:ClearFocus()
+        nameBox:ClearFocus()
+    end)
     return function()
+        if addon.SaveCharacterSnapshot then addon.SaveCharacterSnapshot() end
         box:SetText("")
         message:SetText("")
+        local chars = addon.ListAccountCharacters and addon.ListAccountCharacters() or {}
+        if not selectedCharKey then
+            for _, entry in ipairs(chars) do
+                if not entry.isCurrent then
+                    ChooseCharacter(entry)
+                    break
+                end
+            end
+        end
     end
 end
 
@@ -678,6 +1037,7 @@ local function BuildCredits(page)
     showOnLogin:SetScript("OnClick", function(self)
         addon.db.showLoadCredits = not not self:GetChecked()
     end)
+    addon.Tooltip(showOnLogin, "Show login credits", "Print a one-line version and creator credit in your local chat window when Triage loads.")
     addon.Label(page, "Show credits in my chat when Triage loads", nil, 29, -343, addon.color.text)
     page:SetScript("OnHide", ClearCopyFocus)
     return function()
@@ -690,7 +1050,86 @@ local function BuildCredits(page)
     end
 end
 
+local function BuildQuickSetup(page)
+    addon.Label(page, "Quick setup checklist", "GameFontHighlightLarge", 0, 0, addon.color.accent)
+    addon.Label(page, "Four fast steps to configure Triage - Aegis & Beacon for dungeons, Raid Finder, and 40-man raids.", nil, 0, -26, addon.color.dim)
+
+    local steps = {
+        {
+            title = "1. Review auto-detected heals & shortcuts",
+            desc = "See your learned healing spells, Alt-/Ctrl-/Shift- keys, and Emergency heal.",
+            btn = "Open Healing loadout",
+            target = "heals",
+            done = function() return addon.db and addon.db.healingClickDefaults ~= false end,
+        },
+        {
+            title = "2. Set Auto-Target & Smart Resurrection",
+            desc = "Toggle Auto-Target for all clicks (living & dead), Emergency heal, ! alerts, and combat Battle Rez.",
+            btn = "Open Mouse & Auto-Target",
+            target = "mouse",
+            done = function() return addon.db and type(addon.db.targetOnHeal) == "boolean" end,
+        },
+        {
+            title = "3. Pick Party/Raid visuals, role sort & dimming",
+            desc = "Enable Out-of-Range dimming, HoT/Beacon pips, By-Role raid sorting, and Panel scale (50%-150%).",
+            btn = "Open Appearance",
+            target = "appearance",
+            done = function() return addon.db and addon.db.appearance and addon.db.appearance.dimOutOfRange == true end,
+        },
+        {
+            title = "4. Configure Range alerts & in-combat Whispers",
+            desc = "Left-click ! sends your manual channel with the player's name; right-click ! in combat whispers them directly.",
+            btn = "Open Range alerts",
+            target = "alerts",
+            done = function() return addon.db and addon.db.rangeAlerts and addon.db.rangeAlerts.manualChat == true end,
+        },
+    }
+    local badges = {}
+    for index, step in ipairs(steps) do
+        local y = -56 - (index - 1) * 72
+        local card = CreateFrame("Frame", nil, page, "BackdropTemplate")
+        card:SetPoint("TOPLEFT", page, "TOPLEFT", 0, y)
+        card:SetPoint("TOPRIGHT", page, "TOPRIGHT", 0, y)
+        card:SetHeight(64)
+        addon.StylePanel(card)
+        local badge = addon.Label(card, "[Ready]", "GameFontHighlightSmall", 10, -10, { 0.48, 1.0, 0.70 })
+        badges[index] = badge
+        addon.Label(card, step.title, "GameFontHighlight", 62, -9, addon.color.accent)
+        local desc = addon.Label(card, step.desc, nil, 10, -28, addon.color.dim)
+        desc:SetWidth(282)
+        desc:SetWordWrap(true)
+        desc:SetJustifyH("LEFT")
+        local go = addon.Button(card, step.btn, 144, 24)
+        go:SetPoint("RIGHT", card, "RIGHT", -10, 0)
+        go:SetScript("OnClick", function() addon.OpenSettings(step.target) end)
+    end
+
+    local practice = addon.Button(page, "Open Practice sandbox", 156, 25)
+    practice:SetPoint("BOTTOMLEFT", page, "BOTTOMLEFT")
+    practice:SetScript("OnClick", function() addon.OpenSettings("practice") end)
+
+    local hideCheck = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
+    hideCheck:SetSize(22, 22)
+    hideCheck:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -240, 2)
+    addon.Label(page, "Don't open Quick setup first", nil, 210, -366, addon.color.text)
+    addon.Tooltip(hideCheck, "Skip Quick setup on open",
+        "When checked, clicking Settings opens Custom spells directly instead of Quick setup. You can still open Quick setup anytime via this tab or /triage setup.")
+    hideCheck:SetScript("OnClick", function(self)
+        addon.db.hideQuickSetup = not not self:GetChecked()
+    end)
+
+    return function()
+        hideCheck:SetChecked(addon.db.hideQuickSetup == true)
+        for index, step in ipairs(steps) do
+            local ok = step.done()
+            badges[index]:SetText(ok and "[Ready]" or "[Setup]")
+            badges[index]:SetTextColor(ok and 0.48 or 0.96, ok and 1.0 or 0.79, ok and 0.70 or 0.46)
+        end
+    end
+end
+
 local pages = {
+    { key = "setup", label = "Quick setup", build = BuildQuickSetup },
     { key = "spells", label = "Custom spells", build = addon.BuildSpellSettings },
     { key = "heals", label = "Healing loadout", build = BuildHealingLoadout },
     { key = "icons", label = "Spell icons", build = addon.BuildSpellIconSettings },
@@ -722,7 +1161,7 @@ end
 
 local function BuildSettings()
     local frame = CreateFrame("Frame", "TriageAegisBeaconSettings", UIParent, "BackdropTemplate")
-    frame:SetSize(650, 445)
+    frame:SetSize(720, 540)
     frame:SetPoint("CENTER")
     frame:SetFrameStrata("DIALOG")
     frame:SetClampedToScreen(true)
@@ -741,8 +1180,8 @@ local function BuildSettings()
     rule:SetColorTexture(unpack(addon.color.border))
 
     for index, entry in ipairs(pages) do
-        local tab = addon.Tab(frame, entry.label, 132, 30, true)
-        tab:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -61 - (index - 1) * 34)
+        local tab = addon.Tab(frame, entry.label, 132, 28, true)
+        tab:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -56 - (index - 1) * 38)
         tab:SetScript("OnClick", function() SelectPage(entry.key) end)
         entry.tab = tab
         local page = CreateFrame("Frame", nil, frame)
@@ -766,7 +1205,8 @@ function addon.OpenSettings(key)
             if entry.refresh then entry.refresh() end
         end
     end
-    SelectPage(key or window.selected or "spells")
+    local defaultTab = (addon.db and addon.db.hideQuickSetup) and "spells" or "setup"
+    SelectPage(key or window.selected or defaultTab)
     window:Show()
 end
 
