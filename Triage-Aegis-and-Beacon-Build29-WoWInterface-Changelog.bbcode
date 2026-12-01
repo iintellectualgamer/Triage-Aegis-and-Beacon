@@ -1,0 +1,363 @@
+[size=6][b]Triage - Aegis & Beacon (Release 0.2.0 / Build 29)[/b][/size]
+
+[quote][b]What's New in 0.2.0 / Build 29:[/b] Comprehensive 21-fix live Raid Finder & World-Boss QA polish pass — fixed 456px Row 3 button overlap ([font=courier]Map + chat[/font] / [font=courier]Target: On[/font] / [font=courier]Mark healer[/font]) and Raid bar [font=courier]Far[/font] pill collision, eliminated [font=courier]Notify[/font] / [font=courier]![/font] same-second double-sends and combat [font=courier]"Interface action failed / That action is blocked because of an AddOn"[/font] warnings, kept all 13 right-click chat channels with instant [font=courier]GameTooltip:Hide()[/font] and named boss-lockdown [font=courier]Copy draft[/font] fallback, batched simultaneous out-of-range Auto-Notify players into one 30s-throttled named group line, visibly differentiated all 5 minimap emblem styles with live preview, hardened solo [font=courier]Self[/font] role badges, displayed active [font=courier]Alt-X (Auto)[/font] keys in Keybinds & Healing loadout, added non-healer DPS fallback + spell deduplication, auto-flipped right-docked tooltips to [font=courier]ANCHOR_LEFT[/font], added [font=courier]Clear[/font] modifiers + live [font=courier]Editing:[/font] indicator, formatted Emergency cooldowns >= 60s as compact minutes ([font=courier]3m[/font], [font=courier]2m[/font], [font=courier]1m[/font]), suppressed 0-missing/post-boss Buff notices with [font=courier]GetShapeshiftFormInfo()[/font] Devotion Aura checks, added mid-combat raid-join status notices, compacted empty Groups 5–8 in Combined view, and bumped all 9 multi-flavor [font=courier].toc[/font] manifests to [font=courier]0.2.0 / Build 29[/font].[/quote]
+
+---
+
+[size=6][b]Triage - Aegis & Beacon (Release 0.2.0 / Build 28)[/b][/size]
+
+[quote][b]What's New in 0.2.0 / Build 28:[/b] Fixed [font=courier]/target [@unit,exists] unit[/font] dead-player & Auto-Target macro syntax across Raid, Party, Raid Finder, and Dungeon Finder (in combat & out of combat), instant Dead/Ghost bar updates + full Revive/Soulstone/Classic rez support, added an independent teal-and-gold [b][font=courier]Target: On / Target: Off[/font][/b] button on the main play panel, restored [b]all 13 chatbox options[/b] on Right-click ([b]Map + chat[/b], Party [b]Notify[/b], Raid [b][font=courier]![/font][/b]) with [b]Middle-click / Shift + Right-click[/b] instant combat Whispers, enabled [b]Auto-Notify chats in combat & out of combat[/b] with persistent name caching, fixed live Warband profile copy keys, and shipped dedicated flavor [font=courier].toc[/font] manifests ([font=courier]_Mainline.toc[/font], [font=courier]_Forever.toc[/font], [font=courier]_Camelot.toc[/font], [font=courier]_Mists.toc[/font], [font=courier]_Cata.toc[/font], [font=courier]_Wrath.toc[/font], [font=courier]_TBC.toc[/font], [font=courier]_Vanilla.toc[/font], plus universal [font=courier].toc[/font]) declaring Retail Midnight Patch [b]12.1.7 Echoes of the Worldcore[/b] ([font=courier]120107[/font]), [font=courier]12.1.5[/font], & [font=courier]12.2.x[/font] ([font=courier]120200[/font]–[font=courier]120207[/font]) and the complete WoW Forever [b]1.60.x[/b] patch series ([font=courier]1.60.0[/font]–[font=courier]1.60.9[/font] / [font=courier]16000[/font]–[font=courier]16009[/font]) to eliminate Incompatible / Out of Date warnings.[/quote]
+
+---
+
+[size=6][b]Triage - Aegis & Beacon (Release 0.2.0 / Build 26)[/b][/size]
+
+[quote][b]What's New in 0.2.0 / Build 26:[/b] Warband / Account-Wide One-Click Profile Copy & Custom Named Profiles ([font=courier]TriageAegisBeaconAccountDB[/font]), quick [b]85% / 100% / 115%[/b] scale preset buttons alongside the [b]50%–150%[/b] Panel scale slider, expanded [font=courier]720 × 540[/font] Settings layout with clearer plain-English guidance, live [b]Blizzard Keybind & Self-Cast Conflict Notifications[/b], combat-safe ping guards (zero [font=courier]"That action is blocked because of an AddOn."[/font] errors), clean private [font=courier]/w[/font] whispers, [b]Only auto-announce in combat[/b] toggle (default On), throttled combat-lock notices, and a 12-second Buff coverage zone-in grace delay.[/quote]
+
+---
+
+[size=6][b]Triage - Aegis & Beacon 0.1.2 (Build 25)[/b][/size]
+
+[b]Test & Feature Release | Build 25[/b]
+
+[size=4][b]What's New in 0.1.2 / Build 25[/b][/size]
+
+[list]
+[*][b]Dead-Player Clicking in Combat & 100% Reliable Auto-Target (All Clicks & Modifiers):[/b]
+[list]
+[*]Fixed the root cause that prevented clicking or targeting dead players in combat with Left-click or Shift + Left-click ([font=courier]TargetCastMacro[/font] previously appended [font=courier],nodead[/font] onto [font=courier]/target[/font], blocking targeting whenever a player was dead).
+[*][font=courier]/target [@unit,exists][/font] now runs first on every health-bar click whenever Auto-Target is enabled—working reliably 100% of the time on [b]living, dead, ghost, offline, and out-of-range[/b] teammates across [b]all mouse buttons, modifiers ([font=courier]Shift[/font], [font=courier]Ctrl[/font], [font=courier]Alt[/font]), and spell styles[/b] (single-target, AoE/standalone, self-centered, dispels, and resurrections).
+[/list]
+[*][b]Separate Auto-Target / No Auto-Target Controls + Smart Resurrection ([font=courier]Settings > Mouse buttons[/font]):[/b]
+[list]
+[*]Added three independent switches—[b]Auto-target player on all bar clicks (living & dead)[/b], [b]Auto-target wounded ally on Emergency heal[/b], and [b]Auto-target player on [font=courier]![/font] / [font=courier]Notify[/font] range alerts[/b] (Off by default so warning an ally never steals your tank/boss target)—plus one-click [b]All Auto-Target On[/b] and [b]All Auto-Target Off[/b] buttons.
+[*]Added optional [b]Smart resurrection on dead bars[/b]: clicking a dead teammate's bar automatically casts your learned [b]in-combat Battle Rez[/b] ([font=courier]Intercession[/font], [font=courier]Rebirth[/font], [font=courier]Raise Ally[/font], [font=courier]Soulstone[/font]) during combat or your learned [b]out-of-combat Resurrection[/b] ([font=courier]Redemption[/font], [font=courier]Resurrection[/font], [font=courier]Revive[/font], [font=courier]Ancestral Spirit[/font], [font=courier]Resuscitate[/font], [font=courier]Return[/font]) outside combat, without affecting living heals.
+[/list]
+[*][b]Player Name Included in Every Channel + In-Combat Whispers ([font=courier]RangeAlerts.lua[/font]):[/b]
+[list]
+[*]Every alert now includes the teammate's exact name ([font=courier][Triage - Aegis & Beacon] PlayerName: Please come closer to the healer[/font]) across [b]Whisper ([font=courier]/w[/font]), [font=courier]/raid[/font], [font=courier]/i[/font], [font=courier]/p[/font], [font=courier]/rw[/font], [font=courier]/s[/font], [font=courier]/y[/font], [font=courier]/g[/font], [font=courier]/o[/font], [font=courier]/em[/font], and joined channels[/b]—both in combat and out of combat.
+[*]Pre-arms each teammate's [font=courier]![/font] and [font=courier]Notify[/font] button out of combat with per-unit secure macro text: [b]Left-click[/b] sends your chosen manual channel with their name (and automatically falls back from Midnight encounter-blocked channels like [font=courier]/say[/font] to your active group channel during boss lockdown, while still using [font=courier]/say[/font] normally outside encounters); [b]Right-click in combat[/b] whispers that teammate directly inside the instance; [b]Right-click / Middle-click out of combat[/b] opens the full channel & Whisper menu.
+[/list]
+[*][b]All 14 Roadmap Usability & Healer Upgrades (Tiers 1, 2 & 3):[/b]
+[list=1]
+[*][b]Out-of-Range Bar Dimming:[/b] Optional toggle in Appearance (on by default) fades out-of-range bars to 55% opacity ([font=courier]SetAlphaFromBoolean[/font] safe in Midnight).
+[*][b]Smarter Manual Alert Tip & One-Click [font=courier]Copy draft[/font] Popup:[/b] Shows a clear tip if manual chat is off and reveals a clickable [font=courier]Copy draft[/font] button right on the main panel status line whenever WoW blocks a chat send.
+[*][b]Lock Panel Position & [font=courier]Reset panel position[/font] Button:[/b] Added directly inside [b]Settings > Appearance[/b].
+[*][b]Minimap Icon Size ([font=courier]22px[/font] / [font=courier]28px[/font] / [font=courier]32px[/font]) & 5-Style Emblem Switcher:[/b] Choose Small, Standard ([font=courier]28px[/font] default), or Large plus switch between [b]Radiant[/b] (default), [b]Slate[/b], [b]Aegis[/b], [b]Beacon[/b], and [b]Star[/b] styles.
+[*][b]Ready-Check Status Icons on Health Bars:[/b] Displays green Check, red X, or yellow [font=courier]?[/font] directly on Party and Raid bars during ready checks and for 8 seconds after completion.
+[*][b]Plain-English Hover Tooltips:[/b] Added descriptive hover tooltips across all Appearance, Mouse buttons, Range alerts, Buff coverage, and Credits controls.
+[*][b]First-Time [font=courier]Quick setup[/font] Checklist Tab ([font=courier]/triage setup[/font]):[/b] 4-step guided onboarding screen with [i]"Don't open Quick setup first"[/i] toggle.
+[*][b]Raid Layout Sorting ([font=courier]Subgroups 1–8[/font] vs. [font=courier]By role[/font]):[/b] Toggle between classic 8-subgroup grids and role-sorted rows ([b]Tanks → Healers → DPS[/b]).
+[*][b]Customizable Pull Timer & One-Click [font=courier]Mark tanks[/font]:[/b] Right-click the pull button to cycle [font=courier]10s / 15s / 5s / Cancel pull[/font]; click [font=courier]Mark tanks[/font] to assign Square & Star to tanks.
+[*][b]Compact Header [font=courier]Buff missing: N[/font] Pill:[/b] Outside combat, shows a clickable header pill when visible teammates are missing your own class buff (Left-click casts your buff; Right-click opens Buff coverage).
+[*][b]Personal HoT & Beacon Corner Pips:[/b] Up to 3 color-coded squares per bar for your own active healing buffs ([font=courier]Beacon of Light/Faith/Virtue[/font], [font=courier]Rejuvenation[/font], [font=courier]Lifebloom[/font], [font=courier]Riptide[/font], [font=courier]Earth Shield[/font], [font=courier]Renew[/font], [font=courier]PW:S[/font], [font=courier]Atonement[/font], [font=courier]Renewing Mist[/font], [font=courier]Echo[/font], [font=courier]Reversion[/font], etc.) with a subtle [font=courier]<3s[/font] blink.
+[*][b]Smart Resurrection on Dead Bars:[/b] In-combat Battle Rez + out-of-combat Resurrection toggle in Mouse buttons.
+[*][b]Retail + Classic Aggro Warning Dot:[/b] Optional red/amber threat pip on non-tank teammates who pull threat or aggro.
+[*][b]Optional Low-Health & Dispel Sound Chimes (Off by Default):[/b] Soft client-only chime (8s cooldown) when a Tank drops below 30% HP or a dispellable debuff appears.
+[/list]
+[*][b]Multi-Provider [font=courier].toc[/font] Sync:[/b] Added [font=courier]X-Wago-ID: 4N2bA9NL[/font] and [font=courier]X-WoWI-ID: 27321[/font] alongside [font=courier]X-Curse-Project-ID: 1822625[/font] across all three [font=courier].toc[/font] manifests and bumped version to [b][font=courier]0.1.2 / Build 25[/font][/b].
+[/list]
+
+---
+
+[size=6][b]Triage - Aegis & Beacon 0.1.1[/b][/size]
+
+[b]Update release | Build 24[/b]
+
+[size=4][b]What's New in 0.1.1 / Build 24[/b][/size]
+
+[list]
+[*][b]New 28x28 Square Radiant Blue & Gold Minimap Icon:[/b]
+[list]
+[*]Restored the minimap button to a crisp [b]28x28 square[/b] shape (between the original 30x30 and Build 23's 26x26) with a clean gold border and square hover highlight ([font=courier]Interface\Buttons\ButtonHilight-Square[/font]).
+[*]Updated [font=courier]Media\MinimapIcon.tga[/font] and [font=courier]Media\AddonIcon.tga[/font] with the new all-blue radiant shield, glowing four-point beacon star, inlaid gems, crescent pulse, and royal blue radar rings ([font=courier]TRIAGEAEGISANDBEACONGEMINIAI-011.png[/font]).
+[*][i]Reminder:[/i] Close and restart World of Warcraft completely (not just [font=courier]/reload[/font]) the first time you install this update so WoW loads the updated [font=courier].tga[/font] textures.
+[/list]
+[*][b]Continuous Panel Scale Slider (50%–150%):[/b]
+[list]
+[*]Replaced the 3-button scale row in [b]Settings > Appearance[/b] with a smooth [b]50%–150%[/b] horizontal slider in [b]5%[/b] steps (matching [b]Panel opacity[/b]), while keeping the Settings window at 100% scale so controls always stay readable.
+[/list]
+[*][b]Clearer Keyboard Shortcut Labels ([font=courier]Alt-[/font], [font=courier]Ctrl-[/font], [font=courier]Shift-[/font]):[/b]
+[list]
+[*]Replaced abbreviated single-letter modifier prefixes ([font=courier]A-1[/font], [font=courier]A-7[/font], [font=courier]A-8[/font], [font=courier]C-[/font], [font=courier]S-[/font]) on spell tiles, hover tooltips, [b]Healing loadout[/b], and [b]Settings > Keybinds[/b] with explicit [b][font=courier]Alt-[/font][/b], [b][font=courier]Ctrl-[/font][/b], and [b][font=courier]Shift-[/font][/b] labels (such as [b][font=courier]Alt-1[/font][/b], [b][font=courier]Alt-7[/font][/b], [b][font=courier]Alt-8[/font][/b]) so players immediately know which modifier key to press.
+[/list]
+[/list]
+
+---
+
+[size=4][b]Previous Release Notes Preserved Verbatim (0.1.1 / Build 23 & 0.1.0 / Build 22)[/b][/size]
+
+[size=6][b]Triage - Aegis & Beacon 0.1.1[/b][/size]
+
+[b]Update release | Build 23[/b]
+
+[size=4][b]What's New in 0.1.1 / Build 23[/b][/size]
+
+[list]
+[*][b]Tank, Healer & DPS Roles Above Every Player's Name (All Group Modes):[/b]
+[list]
+[*]Displays color-coded [b][font=courier]Tank[/font][/b] (blue), [b][font=courier]Healer[/font][/b] (mint), and [b][font=courier]DPS[/font][/b] (coral) labels paired with Blizzard role icons on a high-contrast dark badge directly above every player's name, with clean top clearance below the blue/amber/green absorb and incoming-heal strips so roles stay sharp even on bright class-colored bars.
+[*]Works across [b]40-Man Raids, Raid Finder (LFR), Timewalking Raids & Dungeons, Dungeon Party Finder, Premade Parties/Raids, and Solo ([font=courier]Self[/font] bar)[/b].
+[*]Updates live on [font=courier]GROUP_ROSTER_UPDATE[/font], [font=courier]PLAYER_ENTERING_WORLD[/font], [font=courier]PLAYER_ROLES_ASSIGNED[/font], [font=courier]ROLE_CHANGED_INFORM[/font], [font=courier]LFG_ROLE_UPDATE[/font], [font=courier]INSTANCE_GROUP_SIZE_CHANGED[/font], and [font=courier]RAID_ROSTER_UPDATE[/font] plus a 1.2-second post-zone safety refresh.
+[/list]
+[*][b]Dedicated [font=courier]Self[/font] Bar Always Visible in Raid View:[/b]
+[list]
+[*]Adds a dedicated [b][font=courier]Self[/font][/b] bar pinned at the top of [b]Raid[/b] format (above Group 1) displaying your role, full character name in bright gold, health/%, absorbs, cleanse cue, and full click-casting, plus bright gold highlighting on your own subgroup bar inside Groups 1–8.
+[/list]
+[*][b][font=courier]Ping target[/font] Now Works on Bosses, Trash Mobs, Any Enemy & Teammates:[/b]
+[list]
+[*][b]Left-click [font=courier]Ping target[/font]:[/b] Sends an [b]Attack[/b] ping on bosses, trash mobs, or any enemy; an [b]Assist[/b] ping on teammates; or a standard [b]Ping[/b] on neutral targets.
+[*][b]Right-click [font=courier]Ping target[/font]:[/b] Sends a [b]Warning[/b] ping on your current target.
+[/list]
+[*][b]Fixed [font=courier]"Please come closer to the healer"[/font] In Combat & Out of Combat:[/b]
+[list]
+[*]Eliminates Midnight [font=courier]12.0+[/font] [font=courier]Interface action failed because of an AddOn[/font] errors during boss encounters, Raid Finder, Mythic+, and PvP Chat Messaging Lockdown by auto-maintaining one untainted Blizzard macro ([b][font=courier]TriageAlert[/font][/b]) out of combat and pre-arming [b][font=courier]Map + chat[/font][/b], Party [b][font=courier]Notify[/font][/b], and Raid [b][font=courier]![/font][/b] as [font=courier]SecureActionButtonTemplate[/font] buttons.
+[*]Separates manual alert cooldowns (2-second per-target guard recorded only after a successful send) from automatic 30s/15s timers, auto-routes Raid/Party to [font=courier]/i[/font] ([font=courier]INSTANCE_CHAT[/font]) in matchmade groups, adds a high-contrast dark backing pill behind [b][font=courier]Out of range[/font][/b] / [b][font=courier]Far[/font][/b], and makes right-click channel menus and unit checks secret-value safe.
+[/list]
+[*][b]Compact [font=courier]26x26[/font] Custom Minimap Beacon, AddOn Icon & UI Polish:[/b]
+[list]
+[*]Upgraded to a compact [b][font=courier]26x26[/font][/b] circular [b]Tactical Beacon[/b] minimap icon ([font=courier]Media\MinimapIcon.tga[/font]), added [font=courier]Media\AddonIcon.tga[/font] across all three [font=courier].toc[/font] files, made minimized [font=courier]-[/font]/[font=courier]+[/font]/[font=courier]x[/font] title buttons bolder, added hover tooltips across Appearance and Range Alerts, and guarded [font=courier]LE_PARTY_CATEGORY_INSTANCE[/font] in [font=courier]Buffs.lua[/font] for Classic clients.
+[/list]
+[/list]
+
+[size=4][b]0.1.1 / Build 23 Release Assets[/b][/size]
+
+[list]
+[*][b]Triage-Aegis-and-Beacon-0.1.1.zip[/b] — 187.8 KB
+[font=courier]sha256:7c6a2bb1daceeff48cb080af0a2d9189476d985e64c0485ac107612c5fa6dfa4[/font]
+[*][b]Triage-Aegis-and-Beacon-User-Manual-0.1.1.pdf[/b] — 38.8 KB
+[font=courier]sha256:409c66cc5f1ac3e8172a0f03d86fcf00044df9e1174961668d2380044a698c9e[/font]
+[/list]
+
+---
+
+[size=5][b]1-Minute Quick Start for New Players[/b][/size]
+
+[list=1]
+[*][b]Install & Restart WoW:[/b] Close World of Warcraft, extract [font=courier]Triage-Aegis-and-Beacon-0.1.1.zip[/font], and copy the inner [b]TriageAegisBeacon[/b] folder into your edition's [font=courier]Interface\AddOns[/font] folder. Restart WoW so the new [font=courier].tga[/font] minimap and addon icons load.
+[*][b]Open the Panel:[/b] Left-click the circular [font=courier]26x26[/font] [b]Triage[/b] minimap beacon (or type [font=courier]/triage show[/font]). Right-click the minimap beacon anytime for [b]Settings[/b].
+[*][b]Set Up Healing Clicks:[/b] Click [b]Assign spells[/b] ([font=courier]/triage spells[/font]), pick or drag heals onto mouse clicks, and click [b]Save spells[/b].
+[*][b]Alert Out-of-Range Teammates:[/b] Left-click [b][font=courier]Map + chat[/font][/b], Party [b][font=courier]Notify[/font][/b], or Raid [b][font=courier]![/font][/b] to send [font=courier]"Please come closer to the healer"[/font] in and out of combat. Right-click [b][font=courier]Notify[/font][/b] or [b][font=courier]![/font][/b] out of combat to pick any channel or [b]Whisper[/b].
+[*][b]Ping Any Target:[/b] Left-click [b][font=courier]Ping target[/font][/b] for [b]Attack[/b] on bosses/trash/enemies or [b]Assist[/b] on teammates; right-click for [b]Warning[/b].
+[/list]
+
+---
+
+[size=6][b]Triage - Aegis & Beacon 0.1.0[/b][/size]
+
+[b]Initial public release | Build 22[/b]
+
+Triage brings click casting, range alerts, group buff checks, and markers into one panel. Open the bundled [b]User-Manual.txt[/b] for setup and testing. The PDF edition is a separate download.
+
+Triage gives you a single panel for healing clicks, raid groups, and markers. Assign learned spells by name or ID, or pick them from your character's spell and talent list. Use [b]Party[/b] for a small group or [b]Raid[/b] and [b]Combined[/b] for the full raid grouped by subgroup.
+
+[list]
+[*]Assign mouse buttons with Alt, Ctrl, or Shift. Preview a binding in [b]Practice[/b] and review saved gestures in [b]Custom spells[/b].
+[*]Show up to eight spell icons. Set panel opacity, size, health readouts, party roles, and an optional hover edge.
+[*]Choose separate manual and automatic chat channels, with optional minimap pings and buff announcements. Automatic alerts start off.
+[*]Use world markers, raid target icons, ready checks, and a pull timer where the client and group permissions allow them.
+[/list]
+
+---
+
+[size=5][b]Game versions[/b][/size]
+
+[size=4][b]Release game versions[/b][/size]
+
+[b]Triage - Aegis & Beacon 0.1.0[/b]
+[b]Initial public release | Build 22[/b] includes Midnight Retail [b]12.1.7[/b] and the versions below. The install ZIP includes [font=courier]User-Manual.txt[/font].
+
+---
+
+[size=5][b]Install[/b][/size]
+
+[list=1]
+[*]Close World of Warcraft and extract the ZIP.
+[*]Copy the [b]TriageAegisBeacon[/b] folder into the [font=courier]Interface\AddOns[/font] folder for your edition.
+[list]
+[*]Retail uses [font=courier]_retail_\Interface\AddOns[/font].
+[*]Forever uses [font=courier]_forever_\Interface\AddOns[/font].
+[*]Expansion Classic and Classic Era typically use [font=courier]_classic_[/font] and [font=courier]_classic_era_[/font].
+Use your launcher's game folder for your edition.
+[/list]
+[*]Check for [font=courier]Interface\AddOns\TriageAegisBeacon\TriageAegisBeacon.toc[/font]. Enable [b]Triage - Aegis & Beacon[/b] on the character screen.
+[*]Log in and type [font=courier]/triage version[/font] to verify [b]0.1.0 / Build 22[/b], then type [font=courier]/triage show[/font] to open the panel. Use [b]Party[/b], [b]Raid[/b], [b]Markers[/b], or [b]Combined[/b] to switch views. Use [b]-[/b] to minimize, [b]+[/b] to expand, and [b]X[/b] to hide it. Left-click the gold minimap button to toggle the panel, right-click it for Settings, or drag it along the map rim outside combat.
+[/list]
+
+For an update from an older Triage build, copy the new addon files over the existing [b]TriageAegisBeacon[/b] folder with WOW closed. Character data lives in [font=courier]WTF[/font].
+
+---
+
+[size=5][b]Release game versions[/b][/size]
+
+[b]Client[/b] | [b]Game versions[/b]
+Midnight Retail | 12.0.0, 12.0.1, 12.0.5, 12.0.7, 12.1.0, 12.1.5, 12.1.7
+The War Within Retail | 11.2.0, 11.2.5, 11.2.7
+Dragonflight Retail | 10.2.7
+WOW Forever | 1.60.1
+Mists of Pandaria Classic | 5.5.0, 5.5.1, 5.5.2, 5.5.3, 5.5.4
+Cataclysm Classic | 4.4.0, 4.4.1, 4.4.2
+Wrath of the Lich King Classic | 3.4.3, 3.4.4, 3.4.5
+Wrath Titan Reforged | 3.80.0, 3.80.1, 3.80.2
+Burning Crusade Classic / Anniversary | 2.5.4, 2.5.5, 2.5.6
+WOW Classic Era / Hardcore / Season of Discovery | 1.15.3, 1.15.4, 1.15.5, 1.15.6, 1.15.7, 1.15.8, 1.15.9
+
+The spell and talent picker adapts to the installed client. WOW controls the availability of world markers, Assist pings, pull countdowns, cleanse cues, Blizzard Click Casting, and group roles.
+
+Automated checks used simulated client APIs. Live testing is ongoing.
+
+To install manually, copy the inner TriageAegisBeacon folder into the AddOns folder for your edition. Enable Triage and type [font=courier]/triage show[/font]. Open [b]Settings > Custom spells[/b] to set up your first click.
+
+---
+
+[size=5][b]Heal and mark[/b][/size]
+
+[list]
+[*]Choose [b]All heals[/b] or type [font=courier]/triage heals[/font] to see the learned healing spells, health-bar clicks, and keyboard shortcuts for your build. Select [b]Show all clicks[/b] to search every active or disabled assignment by spell name, ID, or gesture. Select a row to edit its click. Auto clicks and Auto keys refresh as you learn abilities or change your build. Saved clicks and existing WOW keybinds take priority.
+[*][b]Emergency[/b] on the healing panel and [b]Alt + right-click[/b] on a health bar use the same spec-appropriate emergency spell. The icon shows the cooldown where the client supports it. The first keyboard choice is [b]Alt + E[/b] when available. In combat, click the bar directly, select a living ally before clicking Emergency, or hover their bar and press the emergency shortcut.
+[*][b]Auto target[/b] starts on. A friendly mouseover takes priority. Outside combat, pressing Emergency can then choose the lowest-health eligible group member in confirmed range. [b]Healing loadout[/b] has separate switches for [b]Auto clicks[/b], [b]Auto keys[/b], and [b]Auto target[/b].
+[*][b]Assign spells[/b] starts with plain Left-click, Middle-click, and Right-click. Toggle [b]Alt[/b], [b]Ctrl[/b], and [b]Shift[/b] to edit any combination. Page through [b]Button 31[/b] with the arrows. Pick a learned spell, type its name or ID, or drag it from the spellbook or action bar onto the field or [b]Pick[/b]. Return the cursor icon or cancel the drag, then save.
+[*][b]Settings > Custom spells > Saved clicks[/b] lists your active profile's saved gestures and their availability. Select a row to open its assignment field.
+[*][b]Pick → Browse spells and talents[/b] searches the current character's healing, damage, tank, utility, racial, and pet abilities. View active or passive talents and inactive choices. Select an [b]Assignable[/b] result, then save the original field. Availability follows WOW's active specialization and talent build.
+[*]Type [font=courier]/target[/font] in any health-bar click field to select that unit. Use [font=courier]None[/font] to disable a click, including the default [b]Left-click[/b] and [b]Alt + middle-click[/b] selection. Try any gesture in [b]Settings > Practice[/b].
+[*]Supported friendly spells on health bars select the clicked unit by default. To keep your current target while healing, clear [b]Target player on healing clicks[/b] in [b]Mouse buttons[/b]. The checkbox saves right away.
+[*][b]Settings > Spell icons[/b] controls ten tiles across [b]Party[/b], [b]Raid[/b], and [b]Combined[/b]. Plain Left, Middle, and Right are separate from modifier clicks. Tiles show the name, spell ID, gesture, and any assigned Triage keyboard shortcut. Hover for the full text.
+[*]The [b]Target (/target)[/b] tile shows which gesture selects a unit. [b]None[/b] removes that gesture's tile and the row closes the gap. The two extra spell tiles and [b]Emergency[/b] stay in the Extras row.
+[*][b]Combined[/b] follows WOW's party or full raid roster and shows markers below it. Raid bars populate when Triage opens in an existing raid, including after a UI reload. [b]Party[/b] displays your subgroup and shows a hint to reach the full raid.
+[*]Use the view tabs, title controls, and gold minimap button during combat. [b]Settings[/b] stays separate from the combat panel. Spell reassignments, scale, and protected layout changes apply after combat.
+[*][b]Appearance[/b] has independent current health and percentage switches, panel opacity, priority players, party roles, combat tooltips, a thin hover outline, and a cleanse cue for readable dispel data.
+[*]A red underline shows critical health. Blue, amber, and green strips show damage absorption, healing absorption, and incoming heals when the game supplies them. Offline, Dead, and Ghost labels appear when WOW exposes the state.
+[*]Classic and Forever can show personal mana and threat plus colored threat edges on group bars. Forever and older Classic clients can also show the approximate five-second regeneration window. [b]Appearance[/b] offers a game-managed Private Aura slot on supported Midnight and Forever clients.
+[*][b]Practice > Sample cues[/b] lets you preview health and shield displays while checking your clicks.
+[*]Hover over a healing bar to see the player's name when available and up to three plain mouse assignments. Open [b]Saved clicks[/b] for all assignments.
+[*][b]Alert settings > Channels[/b] displays separate automatic and manual buttons for [b]Current group[/b], [b]Whisper[/b], [b]Raid[/b], [b]Party[/b], [b]Instance[/b], [b]Say[/b], and [b]Battleground[/b]. Enable the alerts you want and choose [b]Save alerts[/b]. Automatic [b]Say[/b] prepares a draft. Battleground uses instance chat. Optional native minimap pings, timing, and ping audio are in [b]Behavior[/b].
+[*]Use a party member's [b]Notify[/b] or a raid teammate's [b]![/b] for a manual alert. Right-click or middle-click it to choose a channel, including [b]Whisper this player[/b]. The raid [b]![/b] brightens gently on hover. [b]Ping target[/b] is the separate WOW Assist action.
+[*][b]Buff coverage[/b] can announce every verified missing buff count once when a group or instance starts. Healer reminders and buff summaries begin with [b][Triage - Aegis & Beacon][/b]. [b]Profiles[/b] saves Dungeon and Raid presets and transfers your spell, mouse, and icon choices.
+[*][b]Quiet Group[/b] in [b]All heals[/b] pauses automatic chat, whispers, pings, and buff notices while keeping manual controls available. Automatic range and buff group chat share a 30-second delay.
+[*][b]Markers[/b] places unit icons or aims ground markers with your click or keypress. The marker section fits in 24 fewer UI pixels of height. Right-click a world marker to clear it. Ready check and 10s pull follow WOW's group permissions.
+[/list]
+
+---
+
+[size=5][b]Quick commands[/b][/size]
+
+[list]
+[*][font=courier]/triage help[/font] lists the slash commands. Use [font=courier]/triage icons[/font] for spell icons, [font=courier]/triage practice[/font] for click previews, and [font=courier]/triage reset[/font] to restore the initial panel position
+[/list]
+
+[b]Command[/b] | [b]What it does[/b]
+[font=courier]/triage[/font] | Toggles the panel.
+[font=courier]/triage show[/font] | Shows the panel.
+[font=courier]/triage hide[/font] | Hides the panel.
+[font=courier]/triage minimize[/font] | Collapses the panel to its title bar.
+[font=courier]/triage expand[/font] | Expands the minimized panel.
+[font=courier]/triage reset[/font] | Restores the default panel position and shows the panel outside combat.
+[font=courier]/triage settings[/font] | Opens Triage Settings.
+[font=courier]/triage heals[/font] | Opens the healing loadout.
+[font=courier]/triage spells[/font] | Opens the custom spell assignments.
+[font=courier]/triage icons[/font] | Opens spell icon settings.
+[font=courier]/triage mouse[/font] | Opens mouse button settings.
+[font=courier]/triage practice[/font] | Opens click-casting practice.
+[font=courier]/triage alerts[/font] | Opens range alert settings.
+[font=courier]/triage keys[/font] | Opens the WoW Key Bindings menu.
+[font=courier]/triage markers[/font] | Toggles the Markers view.
+[font=courier]/triage credits[/font] | Opens the creator credits in Settings.
+[font=courier]/triage version[/font] | Prints the addon version and build in chat.
+[font=courier]/triage help[/font] | Prints the slash-command list in chat.
+[font=courier]/triage minimap[/font] | Toggles visibility of the gold minimap button.
+[font=courier]/triage minimap show[/font] | Shows the minimap button.
+[font=courier]/triage minimap hide[/font] | Hides the minimap button.
+[font=courier]/triage minimap reset[/font] | Shows the minimap button and restores its default position.
+
+---
+
+[size=5][b]License[/b][/size]
+
+The addon and its accompanying documentation are licensed under the MIT License. All rights reserved for creator-owned branding and promotional media.
+
+---
+
+[size=5][b]Creator Credits[/b][/size]
+
+[list]
+[*]Created by [b]iintellectualgamer[/b]. Contact [b]iintellectualgamer@gmail.com[/b]. The creator uses [b]iintellectualgamer[/b] on Twitch and YouTube
+[*][b]Contact Email:[/b] iintellectualgamer@gmail.com
+[/list]
+
+[size=4][b]Featured test characters[/b][/size]
+
+[list]
+[*][b]Wissegmini-Kil'jaeden[/b] — Human Paladin, Alliance, Midnight Season 2 Retail
+[*][b]Wissegmini-Kil'jaeden[/b] — Draenei Paladin, Alliance, Midnight Season 2 Retail (no footage used)
+[*][b]Wiisggemini-Kel'thuzad[/b] — Goblin Shaman, Horde, Midnight Season 2 Retail
+[*][b]Wiiseegemini-Wiiseegemini[/b] — Troll Priest, Horde, WOW Forever
+[*][b]Wwiisegemini-Wwiisegemini[/b] — Horde, WOW Forever
+[/list]
+
+[size=4][b]Footage from Mulgore[/b][/size]
+
+Wiisggemini Wiisggemini - Level 1 Tauren Shaman, Horde, WOW Forever
+
+Use [font=courier]/triage credits[/font] to copy credit details or turn the local login message off for this character
+
+[size=4][b]Creator profiles[/b][/size]
+
+[list]
+[*][url=https://www.twitch.tv/iintellectualgamer]Twitch[/url]
+[*][url=https://www.youtube.com/iintellectualgamer]YouTube[/url]
+[*][url=https://www.instagram.com/iintellectualgamer]Instagram[/url]
+[*][url=https://x.com/iintellectualga]Twitter / X[/url]
+[*][url=https://www.tiktok.com/@iintellectualgamer]TikTok[/url]
+[*][url=https://www.myspace.com/intellectualgamer]Myspace[/url]
+[/list]
+
+[size=4][b]Triage - Aegis & Beacon v0.1.0[/b][/size]
+
+[list]
+[*][url=https://www.curseforge.com/wow/addons/triage-aegis-beacon]CurseForge[/url]
+[*][url=https://www.wowinterface.com/downloads/info27321-Triage-AegisampBeacon0.1.0InitialpublicreleaseBuild22.html]WoWInterface[/url]
+[*][url=https://github.com/iintellectualgamer/Triage-Aegis-and-Beacon]GitHub[/url]
+[/list]
+
+[size=4][b]NoHatersBullyElitists v1.0.0[/b][/size]
+
+[list]
+[*][url=https://www.curseforge.com/wow/addons/nohatersbullyelitists]CurseForge[/url]
+[*][url=https://www.wowinterface.com/downloads/fileinfo.php?id=27312]WoWInterface[/url]
+[*][url=https://github.com/iintellectualgamer/NoHatersBullyElitists]GitHub[/url]
+[/list]
+
+[size=4][b]Optional creator support[/b][/size]
+
+Triage - Aegis & Beacon is free. Your support helps fund development, testing, and public guides.
+
+[list]
+[*][url=https://www.patreon.com/c/triageaegisandbeacon]Support the creator on Patreon[/url]
+[*][url=https://www.patreon.com/iintellectualgamer/posts/welcome-to-v1-0-175378362]NoHatersBullyElitists welcome post on Patreon[/url]
+[*][url=https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&hosted_button_id=XCTKVBZ3C4F3S]Support via PayPal[/url]
+[*][url=https://www.patreon.com/iintellectualgamer/posts/welcome-to-v1-0-175378362]Patreon post for NoHatersBullyElitists[/url]
+[*][url=https://www.patreon.com/iintellectualgamer/posts/welcome-to-v1-0-175378362]Support NoHatersBullyElitists[/url]
+[*][url=https://www.curseforge.com/wow/addons/triage-aegis-beacon/files/9765820][b]Download Triage - Aegis & Beacon 0.1.0 on CurseForge[/b][/url]
+[*][url=https://github.com/iintellectualgamer/Triage-Aegis-and-Beacon/releases/tag/v0.1.0][b]Open the GitHub release for 0.1.0 / Build 22[/b][/url]
+[/list]
+
+Open [b]Assets[/b] on the GitHub release page to choose a file.
+
+[list]
+[*][b]Triage-Aegis-and-Beacon-0.1.0-Source.zip[/b] — 99.9 KB
+[font=courier]sha256:ff5d8caf626eb6a83e04f206234d26757f829706c8512cfcb3b27d07ff1e40af[/font]
+[*][b]NoHatersBullyElitists-v1.0.0-Source.tar.gz[/b] — 90.4 KB
+[font=courier]sha256:620a6ea9b2a3ce01ddfa6e23b64e676483c8a5ab5ee56e3fec8cb8ee93839a4d[/font]
+[*][b]Triage-Aegis-and-Beacon-0.1.0.zip[/b] — 104 KB
+[font=courier]sha256:38a54d2b496ddbb53e0812ee87dec27ff6fa93acb6dcf3e33d6611f8d6eadd62[/font]
+[*][b]Triage-Aegis-and-Beacon-User-Manual.pdf[/b] — 120 KB
+[font=courier]sha256:f4595a5f2731c2c4753dcc0525a564703fa5dd22373b28d5cf7f17a1e096e3e1[/font]
+[*][b]Triage-Aegis-and-Beacon-User-Manual.txt[/b] — 34.3 KB
+[font=courier]sha256:4b758ff75983d8a1bd057be2b69332a79529f2621bc688af170168451d1d70da[/font]
+[*][b]README-Triage-Aegis-and-Beacon.txt[/b] — 13.7 KB
+[font=courier]sha256:72c6c31cdf1c3ce51b876c3fc36443a88086edc1ac05647c909b9ca96439dfc8[/font]
+[*][b]README.txt[/b] — 13.7 KB
+[font=courier]sha256:72c6c31cdf1c3ce51b876c3fc36443a88086edc1ac05647c909b9ca96439dfc8[/font]
+[/list]
+
+Triage - Aegis & Beacon Team
